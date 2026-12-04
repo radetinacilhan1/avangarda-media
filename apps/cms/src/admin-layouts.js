@@ -417,7 +417,33 @@ async function applyBaseAvangardaAdminLayouts(strapi) {
 
 async function applyAvangardaAdminLayouts(strapi) {
   await applyBaseAvangardaAdminLayouts(strapi);
+  await updateArticleCtaLabel(strapi);
   await applyAppearanceAdminLayouts(strapi);
+}
+
+async function updateArticleCtaLabel(strapi) {
+  const article = strapi.contentTypes["api::article.article"];
+  const service = strapi.plugin("content-manager")?.service("content-types");
+  if (!article?.attributes.cta || !service) return;
+
+  const configuration = await service.findConfiguration(article);
+  const metadata = configuration.metadatas?.cta;
+  if (!metadata) return;
+
+  // This layout may have been applied before the CTA label was added.
+  const useDefaultLabel = (label) => !label || label.trim().toLowerCase() === "cta";
+  const nextMetadata = { ...metadata };
+  for (const view of ["edit", "list"]) {
+    if (useDefaultLabel(metadata[view]?.label)) {
+      nextMetadata[view] = { ...metadata[view], label: FIELD_LABELS.cta };
+    }
+  }
+  if (nextMetadata.edit === metadata.edit && nextMetadata.list === metadata.list) return;
+
+  await service.updateConfiguration(article, {
+    ...toStoredConfiguration(configuration),
+    metadatas: { ...configuration.metadatas, cta: nextMetadata },
+  });
 }
 
 module.exports = {
