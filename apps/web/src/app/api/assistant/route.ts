@@ -9,7 +9,7 @@ import {
   ASSISTANT_MAX_SUGGESTIONS,
   type AssistantConversationMessage,
 } from "@/lib/assistant-contract";
-import { getSignalAssistantReply, getSignalAssistantSuggestions, SIGNAL_MAX_MESSAGE_LENGTH } from "@/lib/assistant-service";
+import { getSignalAssistantReply, getSignalAssistantSuggestions, markAssistantSearchReply, SIGNAL_MAX_MESSAGE_LENGTH } from "@/lib/assistant-service";
 import { resolveLang } from "@/lib/i18n";
 import { checkRateLimit, sanitizeLangInput, sanitizePathInput, sanitizeTextInput } from "@/lib/security";
 
@@ -53,6 +53,12 @@ function sanitizeSuggestions(value: unknown, fallback: string[]) {
     .slice(0, ASSISTANT_MAX_SUGGESTIONS);
 }
 
+function sanitizeContextPaths(value: unknown) {
+  return Array.isArray(value)
+    ? Array.from(new Set(value.slice(0, 4).map((entry) => sanitizePathInput(entry, "")).filter(Boolean)))
+    : [];
+}
+
 export async function POST(req: Request) {
   let message = "";
   let lang = resolveLang();
@@ -91,7 +97,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "message_too_long" }, { status: 400 });
     }
 
-    const reply = await getSignalAssistantReply({ message, lang, currentPath, history });
+    const reply = await getSignalAssistantReply({
+      message, lang, currentPath, history, contextPaths: sanitizeContextPaths(body?.contextPaths),
+    });
 
     return NextResponse.json({
       ok: true,
@@ -102,11 +110,11 @@ export async function POST(req: Request) {
     });
   } catch {
     if (message) {
-      const reply = getAssistantReply({
+      const reply = markAssistantSearchReply(getAssistantReply({
         message,
         lang,
         currentPath,
-      });
+      }), lang);
       return NextResponse.json({
         ok: true,
         data: {

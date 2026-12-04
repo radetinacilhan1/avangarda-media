@@ -29,3 +29,7 @@ export function buildLegalDocumentEndpoint(slug: string, locale: Lang, mode: "in
   const params = new URLSearchParams({ slug, locale, mode });
   return `/api/legal-resource-download?${params.toString()}`;
 }
+
+export function isOfficialPdfUrl(safeUrl: string) {
+  return Boolean(safeUrl && /\.pdf(?:\/|$)/i.test(new URL(safeUrl).pathname));
+}

@@ -23,6 +23,7 @@ export type AssistantResponseLink = {
 
 export type AssistantResponseData = {
   answer: string;
+  mode?: "model" | "search";
   links?: AssistantResponseLink[];
   suggestions?: string[];
 };

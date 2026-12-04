@@ -12,10 +12,11 @@ import {
 } from "@/lib/assistant-conversation";
 import {
   ASSISTANT_MAX_MESSAGE_LENGTH,
-  type AssistantConversationMessage,
   type AssistantResponseData,
   type AssistantResponseLink,
 } from "@/lib/assistant-contract";
+import { askAssistantModel, getAssistantModelConfiguration } from "@/lib/assistant-model";
+import { getAssistantEvidence, type AssistantQuery } from "@/lib/assistant-sources";
 import {
   fetchHumanRightsCatalog,
   fetchLegalResources,
@@ -28,7 +29,7 @@ import {
 } from "@/lib/human-rights";
 import type { Lang } from "@/lib/i18n";
 import { withLang } from "@/lib/i18n";
-import { buildLegalDocumentEndpoint, getSafeOfficialSourceUrl } from "@/lib/legal-resource-links";
+import { buildLegalDocumentEndpoint, getSafeOfficialSourceUrl, isOfficialPdfUrl } from "@/lib/legal-resource-links";
 import {
   buildStoryMapData,
   findStoryMapLocationQuery,
@@ -955,11 +956,12 @@ function makeLegalResourceLink(resource: LegalResourceItem, lang: Lang, copy: As
   const legalCopy = getHumanRightsCopy(lang);
   const pageHref = withLang(`/pravni-kompas/${resource.slug}`, lang);
   const officialSourceUrl = getSafeOfficialSourceUrl(resource.officialSourceUrl);
+  const officialPdf = !resource.downloadableUrl && isOfficialPdfUrl(officialSourceUrl);
   const actions = [
-    resource.pdfUrl || resource.downloadableUrl
+    resource.pdfUrl || resource.downloadableUrl || officialPdf
       ? {
-          href: buildLegalDocumentEndpoint(resource.slug, lang, "inline"),
-          label: legalCopy.openPdfLabel,
+          href: buildLegalDocumentEndpoint(resource.slug, lang, "attachment"),
+          label: resource.pdfUrl || officialPdf ? legalCopy.downloadPdfLabel : legalCopy.downloadDocumentLabel,
           external: true,
         }
       : null,
@@ -1306,12 +1308,7 @@ export function getSignalAssistantSuggestions(message: string, lang: Lang) {
   return getContextualSuggestions(lang, detectLegalFollowUpIntent(message, lang));
 }
 
-export async function getSignalAssistantReply(input: {
-  message: string;
-  lang: Lang;
-  currentPath?: string;
-  history?: AssistantConversationMessage[];
-}): Promise<SignalAssistantReply> {
+async function getSearchAssistantReply(input: AssistantQuery): Promise<SignalAssistantReply> {
   const lang = input.lang;
   const copy = getAssistantCopy(lang);
   const peopleChrome = getPeopleChrome(lang);
@@ -1786,4 +1783,36 @@ export async function getSignalAssistantReply(input: {
       makeLink(copy, `${copy.searchType}: ${searchPrompt}`, withQueryLang("/search", lang, { q: message }), copy.searchType),
     ],
   };
+}
+
+const searchModeLabel: Record<Lang, string> = {
+  sr: "Rezultati pretrage Avangarde.",
+  en: "Avangarda search results.",
+  tr: "Avangarda arama sonuçları.",
+  fr: "Résultats de recherche d’Avangarda.",
+  de: "Suchergebnisse auf Avangarda.",
+  es: "Resultados de búsqueda de Avangarda.",
+  el: "Αποτελέσματα αναζήτησης στην Avangarda.",
+  ar: "نتائج البحث في أفانغاردا.",
+};
+
+export function markAssistantSearchReply(reply: SignalAssistantReply, lang: Lang): SignalAssistantReply {
+  return { ...reply, mode: "search", answer: `${searchModeLabel[lang]}\n\n${reply.answer}` };
+}
+
+export async function getSignalAssistantReply(input: AssistantQuery): Promise<SignalAssistantReply> {
+  const configuration = getAssistantModelConfiguration();
+  if (configuration && input.message.trim()) {
+    const evidence = await getAssistantEvidence(input, (message) => extractTokens(message, input.lang)).catch(() => []);
+    if (evidence.length) {
+      const result = await askAssistantModel({
+          configuration, lang: input.lang, message: input.message,
+          history: input.history || [], evidence,
+      }).catch(() => null);
+      const copy = getAssistantCopy(input.lang);
+      if (result) return { ...result, answer: result.answer || copy.noResults, mode: "model" };
+      return markAssistantSearchReply({ answer: copy.foundResults, links: evidence.map(({ link }) => link) }, input.lang);
+    }
+  }
+  return markAssistantSearchReply(await getSearchAssistantReply(input), input.lang);
 }

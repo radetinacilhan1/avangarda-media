@@ -49,7 +49,7 @@ export default async function DocumentaryArchivePage({
           </section>
 
           {featuredDocumentary ? (
-            <section className="section-block">
+            <section className="section-block" id={`dokumentarac-${featuredDocumentary.slug}`}>
               <div className="section-header">
                 <div>
                   <span className="eyebrow">{copy.label}</span>
@@ -77,7 +77,7 @@ export default async function DocumentaryArchivePage({
 
               <div className="documentary-archive-grid">
                 {archiveItems.map((documentary) => (
-                  <article key={documentary.id} className="panel documentary-archive-card">
+                  <article key={documentary.id} id={`dokumentarac-${documentary.slug}`} className="panel documentary-archive-card">
                     {documentary.thumbnailUrl ? (
                       <div className="documentary-archive-card__media">
                         <img
