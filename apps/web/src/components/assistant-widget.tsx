@@ -166,6 +166,109 @@ function resizeComposerInput(element: HTMLTextAreaElement) {
   element.style.height = `${Math.min(element.scrollHeight, MAX_INPUT_HEIGHT_PX)}px`;
 }
 
+function observeCompassNeedle(trigger: HTMLButtonElement) {
+  let angle = 0;
+  let point: { x: number; y: number } | null = null;
+  let frame: number | null = null;
+
+  function scheduleUpdate(nextPoint: typeof point) {
+    point = nextPoint;
+    if (frame !== null) return;
+
+    frame = window.requestAnimationFrame(() => {
+      frame = null;
+      let targetAngle = 0;
+      if (point) {
+        const { left, top, width, height } = trigger.getBoundingClientRect();
+        const dx = point.x - (left + width / 2);
+        const dy = point.y - (top + height / 2);
+        if (Math.hypot(dx, dy) < 3) return;
+        // In screen coordinates north is up and angles grow clockwise.
+        targetAngle = Math.atan2(dx, -dy) * 180 / Math.PI;
+      }
+
+      angle += (((targetAngle - angle) % 360 + 540) % 360) - 180;
+      trigger.style.setProperty("--assistant-needle-rotate", `${angle.toFixed(1)}deg`);
+    });
+  }
+
+  function followPointer(event: PointerEvent) {
+    if (event.pointerType !== "touch") scheduleUpdate({ x: event.clientX, y: event.clientY });
+  }
+
+  function followTouch(event: TouchEvent) {
+    // Touch Events also report movement while the browser handles a native scroll.
+    const touch = event.touches.length === 1 ? event.touches[0] : null;
+    scheduleUpdate(touch ? { x: touch.clientX, y: touch.clientY } : null);
+  }
+
+  function settleNeedle() {
+    scheduleUpdate(null);
+  }
+
+  function leavePage(event: PointerEvent) {
+    if (event.pointerType !== "touch" && event.relatedTarget === null) settleNeedle();
+  }
+
+  const passiveCapture = { capture: true, passive: true };
+  const touchEvents = ["touchstart", "touchmove", "touchend", "touchcancel"] as const;
+  window.addEventListener("pointermove", followPointer, passiveCapture);
+  window.addEventListener("pointerout", leavePage, passiveCapture);
+  window.addEventListener("blur", settleNeedle);
+  touchEvents.forEach((event) => window.addEventListener(event, followTouch, passiveCapture));
+
+  return () => {
+    window.removeEventListener("pointermove", followPointer, passiveCapture);
+    window.removeEventListener("pointerout", leavePage, passiveCapture);
+    window.removeEventListener("blur", settleNeedle);
+    touchEvents.forEach((event) => window.removeEventListener(event, followTouch, passiveCapture));
+    if (frame !== null) window.cancelAnimationFrame(frame);
+    trigger.style.removeProperty("--assistant-needle-rotate");
+  };
+}
+
+function observeAssistantViewport(panel: HTMLElement) {
+  const viewport = window.visualViewport;
+  let frame: number | null = null;
+
+  function syncViewport() {
+    frame = null;
+    // Let the browser position and scale the page during pinch-to-zoom.
+    if (viewport && Math.abs(viewport.scale - 1) > 0.02) {
+      panel.style.removeProperty("--assistant-viewport-height");
+      panel.style.removeProperty("--assistant-viewport-bottom");
+      delete panel.dataset.keyboard;
+      delete panel.dataset.compact;
+      return;
+    }
+
+    const height = viewport?.height ?? window.innerHeight;
+    const top = viewport?.offsetTop ?? 0;
+    const bottom = Math.max(0, window.innerHeight - height - top);
+    panel.style.setProperty("--assistant-viewport-height", `${height}px`);
+    panel.style.setProperty("--assistant-viewport-bottom", `${bottom}px`);
+    // The keyboard can pan the visual viewport upward, leaving little bottom inset.
+    panel.dataset.keyboard = String(window.innerHeight - height > 100);
+    panel.dataset.compact = String(height < 210);
+  }
+
+  function scheduleSync() {
+    if (frame === null) frame = window.requestAnimationFrame(syncViewport);
+  }
+
+  syncViewport();
+  viewport?.addEventListener("resize", scheduleSync, { passive: true });
+  viewport?.addEventListener("scroll", scheduleSync, { passive: true });
+  window.addEventListener("resize", scheduleSync, { passive: true });
+
+  return () => {
+    viewport?.removeEventListener("resize", scheduleSync);
+    viewport?.removeEventListener("scroll", scheduleSync);
+    window.removeEventListener("resize", scheduleSync);
+    if (frame !== null) window.cancelAnimationFrame(frame);
+  };
+}
+
 function CompassMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
@@ -180,12 +283,9 @@ function CompassMark({ className }: { className?: string }) {
         opacity="0.55"
       />
       <g className="assistant-widget__mark-needle-wrap">
-        <path
-          className="assistant-widget__mark-needle"
-          d="M12 6.2 15.9 15.4 12.9 13.8 9.9 17.8 8.2 8.6 11.2 10.2Z"
-          fill="currentColor"
-        />
-        <circle className="assistant-widget__mark-cap" cx="12" cy="12" r="1.05" fill="currentColor" />
+        <path d="M12 4.6 15.3 12H8.7Z" fill="currentColor" />
+        <path d="M8.7 12h6.6L12 19.4Z" fill="currentColor" opacity="0.36" />
+        <circle cx="12" cy="12" r="1.05" fill="currentColor" />
       </g>
     </svg>
   );
@@ -202,7 +302,7 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
   const messagesViewportRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const pulseTimeoutRef = useRef<number | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   const hintPersistTimeoutRef = useRef<number | null>(null);
   const hintHideTimeoutRef = useRef<number | null>(null);
   const conversationGenerationRef = useRef(0);
@@ -258,20 +358,11 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
     return () => mediaQuery.removeListener(syncPreference);
   }, []);
 
-  useEffect(
-    () => () => {
-      if (pulseTimeoutRef.current !== null) {
-        window.clearTimeout(pulseTimeoutRef.current);
-      }
-      if (hintPersistTimeoutRef.current !== null) {
-        window.clearTimeout(hintPersistTimeoutRef.current);
-      }
-      if (hintHideTimeoutRef.current !== null) {
-        window.clearTimeout(hintHideTimeoutRef.current);
-      }
-    },
-    [],
-  );
+  useEffect(() => {
+    const trigger = triggerRef.current;
+    if (!trigger || prefersReducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    return observeCompassNeedle(trigger);
+  }, [prefersReducedMotion]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -320,10 +411,15 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
   }, [forceOnboardingHint, hintRevealDelay, prefersReducedMotion]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    const panel = panelRef.current;
+    if (!isOpen || !panel) return;
     setShowHint(false);
-    const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
-    return () => window.cancelAnimationFrame(frame);
+    const stopObservingViewport = observeAssistantViewport(panel);
+    const frame = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    return () => {
+      window.cancelAnimationFrame(frame);
+      stopObservingViewport();
+    };
   }, [isOpen]);
 
   useEffect(() => {
@@ -332,7 +428,7 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
     function handleEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setIsOpen(false);
-        window.requestAnimationFrame(() => triggerRef.current?.focus());
+        window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
       }
     }
 
@@ -352,9 +448,9 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
   }, []);
 
   const hasConversation = messages.some((message) => message.role === "user");
-  const latestAssistantResponseId = [...messages]
+  const latestAssistantResponse = [...messages]
     .reverse()
-    .find((message) => message.role === "assistant" && message.id !== "assistant-welcome")?.id;
+    .find((message) => message.role === "assistant" && message.id !== "assistant-welcome");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -375,53 +471,7 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
     resizeComposerInput(inputRef.current);
   }, [draft, isOpen]);
 
-  function setTriggerMotion(tiltX: number, tiltY: number, needleRotate: number, scale = 1) {
-    const trigger = triggerRef.current;
-    if (!trigger) return;
-
-    trigger.style.setProperty("--assistant-tilt-x", `${tiltX.toFixed(2)}deg`);
-    trigger.style.setProperty("--assistant-tilt-y", `${tiltY.toFixed(2)}deg`);
-    trigger.style.setProperty("--assistant-needle-rotate", `${needleRotate.toFixed(2)}deg`);
-    trigger.style.setProperty("--assistant-scale", scale.toFixed(3));
-  }
-
-  function resetTriggerMotion() {
-    setTriggerMotion(0, 0, 0, 1);
-  }
-
-  function pulseTrigger() {
-    if (prefersReducedMotion) return;
-
-    setTriggerMotion(0, 0, 0, 1.06);
-
-    if (pulseTimeoutRef.current !== null) {
-      window.clearTimeout(pulseTimeoutRef.current);
-    }
-
-    pulseTimeoutRef.current = window.setTimeout(() => {
-      setTriggerMotion(0, 0, 0, 1);
-      pulseTimeoutRef.current = null;
-    }, 220);
-  }
-
-  function handleTriggerPointerMove(event: React.PointerEvent<HTMLButtonElement>) {
-    if (prefersReducedMotion) return;
-    if (typeof window !== "undefined" && typeof window.matchMedia === "function" && !window.matchMedia("(pointer: fine)").matches) {
-      return;
-    }
-
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width;
-    const y = (event.clientY - rect.top) / rect.height;
-    const tiltY = (x - 0.5) * 10;
-    const tiltX = (0.5 - y) * 10;
-    const needleRotate = (x - 0.5) * 18;
-    const scale = isOpen ? 1.03 : 1.01;
-    setTriggerMotion(tiltX, tiltY, needleRotate, scale);
-  }
-
   function handleTriggerToggle() {
-    pulseTrigger();
     if (isOpen) {
       closePanel();
     } else {
@@ -431,7 +481,7 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
 
   function closePanel() {
     setIsOpen(false);
-    window.requestAnimationFrame(() => triggerRef.current?.focus());
+    window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   }
 
   function resetConversation() {
@@ -446,7 +496,7 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
     setMessages([createWelcomeMessage(copy.emptyState)]);
     setDraft("");
     setIsLoading(false);
-    window.requestAnimationFrame(() => inputRef.current?.focus());
+    window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   }
 
   async function submitMessage(rawMessage: string) {
@@ -464,6 +514,10 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
       .filter((entry) => entry.id !== "assistant-welcome")
       .slice(-ASSISTANT_MAX_HISTORY_MESSAGES)
       .map((entry) => ({ role: entry.role, text: entry.text }));
+    const contextPaths = latestAssistantResponse?.links
+      ?.map((link) => getSafeClientHref(link.href))
+      .filter((href) => href.startsWith("/"))
+      .slice(0, 4);
 
     setMessages((current) => [...current, userMessage]);
     setDraft("");
@@ -480,6 +534,7 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
           lang,
           currentPath,
           history,
+          contextPaths,
         }),
       });
 
@@ -515,11 +570,13 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
   }
 
   return (
-    <div className="assistant-widget" data-open={isOpen ? "true" : "false"} data-dir={direction}>
+    <div className="assistant-widget">
       {isOpen ? (
         <section
           id={panelId}
           className="assistant-widget__panel"
+          dir={direction}
+          ref={panelRef}
           role="dialog"
           aria-modal="false"
           aria-labelledby={panelTitleId}
@@ -641,7 +698,7 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
                     );
                   })() : null}
 
-                  {message.id === latestAssistantResponseId && message.suggestions?.length ? (
+                  {message.id === latestAssistantResponse?.id && message.suggestions?.length ? (
                     <div className="assistant-widget__follow-ups">
                       <span className="assistant-widget__suggestions-label">{copy.followUpLabel || copy.askLabel}</span>
                       <div className="assistant-widget__chips">
@@ -697,7 +754,7 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
                 resizeComposerInput(event.currentTarget);
               }}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   if (draft.trim() && !isLoading) void submitMessage(draft);
                 }
@@ -746,9 +803,6 @@ export function AssistantWidget({ lang, direction }: AssistantWidgetProps) {
         type="button"
         className="assistant-widget__trigger"
         onClick={handleTriggerToggle}
-        onPointerMove={handleTriggerPointerMove}
-        onPointerLeave={resetTriggerMotion}
-        onPointerCancel={resetTriggerMotion}
         aria-expanded={isOpen}
         aria-controls={panelId}
         aria-label={isOpen ? copy.close : openAssistantLabelByLang[lang]}
