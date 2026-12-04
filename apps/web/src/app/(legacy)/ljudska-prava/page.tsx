@@ -421,7 +421,7 @@ export default async function HumanRightsPage({
                 {featuredResources.map((resource) => (
                   <article key={resource.slug} className="panel resource-hub__resource-card">
                     <div className="resource-hub__resource-meta">
-                      <span className="topic-pill">{getLegalResourceTypeLabel(resource.type, lang)}</span>
+                      <span className="topic-pill" data-legal-type={resource.type}>{getLegalResourceTypeLabel(resource.type, lang)}</span>
                       <span className="topic-pill">{getFrameworkLabel(resource.countryOrFramework, lang)}</span>
                     </div>
                     <h3 className="resource-hub__card-title">{resource.title}</h3>

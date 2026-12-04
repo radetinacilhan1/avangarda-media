@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { GALLERY_UID, IMAGE_COMPONENT_UID, mediaId, imageLabel, galleryMediaIds, galleryLayout, focusGalleryField, galleryErrorEntries, galleryGeneralErrors } = require("../src/admin/gallery-workflow-utils");
+const { GALLERY_UID, IMAGE_COMPONENT_UID, isArticlePhotoField, articleMediaIds, selectArticlePhoto, mediaId, imageLabel, galleryMediaIds, galleryLayout, focusGalleryField, galleryErrorEntries, galleryGeneralErrors } = require("../src/admin/gallery-workflow-utils");
 const schema = require("../src/components/shared/article-image-credit.json");
 
 const originalFile = { id: 42, name: "stolice-izborna-noć.jpg", alternativeText: "Originalni alt", caption: "Originalni opis" };
@@ -13,6 +13,24 @@ assert.equal(mediaId({ data: { id: 42 } }), "42");
 assert.deepEqual([...galleryMediaIds([row, { image: { id: "42" } }, { image: { id: 43, name: originalFile.name } }, { image: null }])], ["42", "43"]);
 assert.deepEqual(originalFile, { id: 42, name: "stolice-izborna-noć.jpg", alternativeText: "Originalni alt", caption: "Originalni opis" });
 
+// The component ID and upload ID are different tables; selecting an image must not reuse a row ID.
+const savedArticle = { cover: originalFile, coverMeta: { id: 700, image: originalFile },
+  bodyImages: [{ id: 99, image: originalFile, matchUrl: "/uploads/old.jpg", caption: "Zadržan potpis" }],
+  imageCredits: [{ id: 50, image: {id: 43}, matchUrl: "/uploads/inline.jpg" }] };
+const replacement = { id: 99, name: "nova.jpg" };
+const updates = (name, value, allowed = true) => selectArticlePhoto(name, value, savedArticle, allowed).map(({target}) => [target.name,target.value]);
+assert.deepEqual([...articleMediaIds(savedArticle)], ["42","43"]);
+assert.deepEqual(updates("coverMeta.image", replacement), [["coverMeta.image",replacement],["cover",replacement]]);
+assert.deepEqual(updates("coverMeta.image", replacement, false), [["coverMeta.image",replacement]]);
+assert.deepEqual(updates("coverMeta.image", null), [["coverMeta.image",null]]);
+assert.deepEqual(updates("bodyImages.0.image", replacement), [["bodyImages.0.image",replacement],["bodyImages.0.matchUrl",""]]);
+assert.deepEqual(updates("bodyImages.0.image", null), [["bodyImages.0.image",null],["bodyImages.0.matchUrl",""]]);
+assert.deepEqual(updates("imageCredits.0.image", replacement), [["imageCredits.0.image",replacement]]);
+assert.equal(savedArticle.bodyImages[0].caption, "Zadržan potpis");
+assert.equal(isArticlePhotoField("cover"), true);
+assert.equal(isArticlePhotoField("bodyImages.0.image"), true);
+assert.equal(isArticlePhotoField("cta.url"), false);
+
 const component = { attributes: schema.attributes, settings: { mainField: "caption", customSetting: true }, layouts: { edit: [[{ name: "caption" }], [{ name: "adminLabel" }]], list: ["caption"] } };
 const gallery = { contentType: { uid: GALLERY_UID }, components: { [IMAGE_COMPONENT_UID]: component } };
 const before = JSON.stringify(gallery);
@@ -22,7 +40,9 @@ assert.equal(transformed.layout.components[IMAGE_COMPONENT_UID].layouts.edit[0][
 assert.equal(transformed.layout.components[IMAGE_COMPONENT_UID].layouts.edit.flat().some(field => field.name === "adminLabel"), false);
 assert.equal(JSON.stringify(gallery), before, "Gallery hook must not mutate the cached shared component layout");
 const article = { layout: { ...gallery, contentType: { uid: "api::article.article" } }, query: {} };
-assert.equal(galleryLayout(article).layout, article.layout, "Article component layout and main field remain unchanged");
+assert.equal(galleryLayout(article).layout.components[IMAGE_COMPONENT_UID].settings.mainField, "adminLabel");
+const other = { layout: { ...gallery, contentType: { uid: "api::other.other" } } };
+assert.equal(galleryLayout(other).layout, other.layout, "Unrelated collection layout remains unchanged");
 
 // The native query focus reloads form data. This adapter must only invoke the
 // existing semantic accordion button and input, retaining all current values.

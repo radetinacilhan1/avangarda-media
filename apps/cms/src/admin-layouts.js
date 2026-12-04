@@ -117,7 +117,7 @@ const FIELD_LABELS = {
   documents: "Dokumenti uz tekst", linkLabel: "Tekst linka",
   title: "Naslov", subtitle: "Podnaslov", fullName: "Ime i prezime", name: "Naziv", slug: "Adresa stranice (slug)",
   content: "Glavni sadržaj", body: "Glavni sadržaj", shortDescription: "Kratak opis", description: "Opis",
-  cover: "Naslovna fotografija", coverMeta: "Podaci o naslovnoj fotografiji", imageCredits: "Fotografije i potpisi",
+  cta: "Link na kraju članka (CTA)", cover: "Naslovna fotografija", coverMeta: "Podaci o naslovnoj fotografiji", imageCredits: "Fotografije i potpisi",
   bodyImages: "Fotografije u tekstu", authors: "Autori", topics: "Teme", tags: "Oznake", locations: "Lokacije",
   editorialDirection: "Urednički pravac", relatedArticles: "Povezani članci", relatedGalleries: "Povezane galerije",
   editorialControl: "Uredničke kontrole", focus: "Fokus", style: "Stil", readingTime: "Vreme čitanja",

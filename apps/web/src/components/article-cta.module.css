@@ -1,0 +1,16 @@
+.footer {
+  margin-block: clamp(1.75rem, 4vw, 3rem) 0;
+  padding-block-start: .65rem;
+  border-block-start: 1px solid var(--border-strong);
+}
+.link {
+  display: inline-flex; align-items: baseline; gap: .65em; max-inline-size: 100%;
+  min-block-size: 44px; box-sizing: border-box; padding-block: .65rem;
+  color: var(--text-primary); font-weight: 650; line-height: 1.45;
+  text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: .24em;
+}
+.link span { min-inline-size: 0; overflow-wrap: anywhere; }
+.link svg { flex: none; width: .95em; height: .95em; color: var(--accent-strong); }
+.link:dir(rtl) svg { transform: scaleX(-1); }
+.link:hover { text-decoration-color: currentColor; }
+.link:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 2px; }

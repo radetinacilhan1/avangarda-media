@@ -16126,3 +16126,15 @@ html[dir="rtl"] .support-payment__account {
   .intro-motifs .motif-detail > path { display: none; }
   .resource-hub__resource-grid { grid-template-columns: 1fr; }
 }
+
+/* Keep the jurisdiction chip neutral to this distinction; the written type stays visible. */
+.topic-pill[data-legal-type="law"] { --legal-ink: #f3cd64; --legal-fill: #302917; }
+.topic-pill[data-legal-type="template"] { --legal-ink: #89dfcc; --legal-fill: #17332c; }
+.topic-pill[data-legal-type="international_document"] { --legal-ink: #c6b7ff; --legal-fill: #302840; }
+:root[data-theme="light"] .topic-pill[data-legal-type="law"] { --legal-ink: #674900; --legal-fill: #fff3ce; }
+:root[data-theme="light"] .topic-pill[data-legal-type="template"] { --legal-ink: #11574b; --legal-fill: #e4f5ef; }
+:root[data-theme="light"] .topic-pill[data-legal-type="international_document"] { --legal-ink: #51368a; --legal-fill: #f1ebfc; }
+.topic-pill:is([data-legal-type="law"],[data-legal-type="template"],[data-legal-type="international_document"]) {
+  color: var(--legal-ink); background: var(--legal-fill);
+  border-color: color-mix(in srgb, var(--legal-ink) 48%, var(--legal-fill));
+}

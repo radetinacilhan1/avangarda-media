@@ -7,6 +7,8 @@ import { notFound } from "next/navigation";
 import { getArticleCanonicalLanguage, getArticleLanguages } from "@/lib/article-languages";
 import type { Metadata } from "next";
 import { ArticleDocuments } from "@/components/article-documents";
+import ctaStyles from "@/components/article-cta.module.css";
+import { resolveArticleCta, type ArticleCta } from "@/lib/article-cta";
 import { cache } from "react";
 
 import { SiteHeader } from "@/components/site-header";
@@ -90,7 +92,9 @@ type Article = {
   imageCredits?: unknown;
   bodyImages?: unknown;
   documents?: unknown;
+  cta?: ArticleCta;
   cover?: {
+    id?: number;
     url?: string;
     alternativeText?: string;
     caption?: string;
@@ -124,6 +128,7 @@ const ARTICLE_DETAIL_POPULATE_QUERY = [
   "populate[imageCredits][populate][0]=image",
   "populate[bodyImages][populate][0]=image",
   "populate[documents][populate][0]=pdfFile",
+  "populate[cta]=*",
   "populate[topics]=*",
   ...["slug", "name", "name_en", "name_tr", "name_fr", "name_de", "name_es", "name_el", "name_ar", "latitude", "longitude", "active"].map((field, index) => `populate[locations][fields][${index}]=${field}`),
   "populate[relatedArticles][populate][authors][populate][0]=photo",
@@ -301,6 +306,7 @@ export default async function ArticlePage({
   if (!item) notFound();
 
   const localizedItem = localizeArticle(item, lang);
+  const cta = resolveArticleCta(item.cta, lang);
   const locations = articleLocations(item.locations, lang);
   const readingTime = articleReadingTime(item.readingTime, lang);
   const editorialNote = item.editorNote?.trim();
@@ -314,7 +320,10 @@ export default async function ArticlePage({
   const coverImageUrl = item.cover?.url
     ? getStrapiMediaUrl(item.cover.formats?.large?.url || item.cover.formats?.medium?.url || item.cover.url)
     : "";
-  const coverImageCredit = resolveCoverImageCredit(item.coverMeta, lang) || findImageCreditMatch(coverImageUrl, normalizedImageCredits);
+  const coverMeta = resolveCoverImageCredit(item.coverMeta, lang);
+  // Metadata attached to an older, different upload must never credit the new cover.
+  const coverImageCredit = coverMeta && (!coverMeta.mediaId || !item.cover?.id || String(coverMeta.mediaId) === String(item.cover.id))
+    ? coverMeta : findImageCreditMatch(coverImageUrl, normalizedImageCredits);
   const coverCaption = resolveImageCaption(coverImageCredit) || item.cover?.caption || "";
   const coverCreditDisplay = getImageCreditDisplay(coverImageCredit, lang);
   const coverAlt = resolveImageAlt({
@@ -537,6 +546,11 @@ export default async function ArticlePage({
 
               <article className="panel article-body">
                 <div className="article-richtext" dangerouslySetInnerHTML={{ __html: articleHtml }} />
+                {cta && <footer className={ctaStyles.footer}>
+                  <a className={ctaStyles.link} href={cta.href}><span>{cta.label}</span>
+                    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M2 8h11m-5-5 5 5-5 5" /></svg>
+                  </a>
+                </footer>}
               </article>
 
               <ArticleDocuments value={item.documents} slug={params.slug} lang={lang} />

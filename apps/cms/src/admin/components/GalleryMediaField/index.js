@@ -2,7 +2,7 @@ import React, { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Flex, ModalBody, ModalFooter, ModalHeader, ModalLayout, TextInput, Typography } from "@strapi/design-system";
 import { getFetchClient, prefixFileUrlWithBackendUrl, useCMEditViewDataManager, useRBAC } from "@strapi/helper-plugin";
 import styled, { createGlobalStyle } from "styled-components";
-import { GALLERY_UID, galleryMediaIds, mediaId } from "../../gallery-workflow-utils";
+import { ARTICLE_UID, GALLERY_UID, galleryMediaIds, articleMediaIds, isArticlePhotoField, selectArticlePhoto, mediaId } from "../../gallery-workflow-utils";
 import { createDebouncedGallerySearch, galleryReadRecovery, isReadAbort } from "../../gallery-read-recovery";
 
 const permissions = { read: [{ action: "plugin::upload.read", subject: null }] };
@@ -35,7 +35,7 @@ const Selection = styled.div`
   margin-top: 12px; color: ${({ theme }) => theme.colors.neutral800}; overflow-wrap: anywhere; line-height: 1.5;
 `;
 
-function ExistingPhotoPicker({ onClose, onSelect, value, galleryIds }) {
+function ExistingPhotoPicker({ onClose, onSelect, value, galleryIds, usedLabel }) {
   const [query, setQuery] = useState("");
   const [request, setRequest] = useState({ query: "", page: 1, sequence: 0 });
   const [selected, setSelected] = useState(value || null);
@@ -90,8 +90,8 @@ function ExistingPhotoPicker({ onClose, onSelect, value, galleryIds }) {
       if (!active || isReadAbort(error, currentController.signal)) return;
       const status = error?.status ?? error?.response?.status;
       const message = status === 403 ? "Nemate dozvolu za čitanje Media Library."
-        : status === 429 ? "Media Library je privremeno ograničila broj zahteva. Sačekajte prikazani rok pre novog pokušaja. Izbor i unosi u galeriji su sačuvani."
-          : "Media Library trenutno nije dostupna. Automatski pokušaji čitanja su završeni. Izbor i nesnimljeni unosi u galeriji su sačuvani.";
+        : status === 429 ? "Media Library je privremeno ograničila broj zahteva. Sačekajte prikazani rok pre novog pokušaja. Izbor i unosi u obrascu su sačuvani."
+          : "Media Library trenutno nije dostupna. Automatski pokušaji čitanja su završeni. Izbor i nesnimljeni unosi u obrascu su sačuvani.";
       setClock(Date.now());
       const headers = error?.response?.headers;
       const retryAfter = typeof headers?.get === "function" ? headers.get("retry-after") : headers?.["retry-after"] ?? headers?.["Retry-After"];
@@ -134,7 +134,7 @@ function ExistingPhotoPicker({ onClose, onSelect, value, galleryIds }) {
         <Button type="button" disabled={state.loading && !state.debouncing} onClick={() => commitSearch()}>Pretraži</Button>
         <Button type="button" variant="tertiary" onClick={() => { setQuery(""); commitSearch(""); }}>Poništi pretragu</Button>
       </Controls>
-      <Selection aria-live="polite">{selected?.name ? <>Izabrano: <strong>{selected.name}</strong>{galleryIds.has(mediaId(selected)) && <> · Već u ovoj galeriji</>}</> : "Još nije izabrana fotografija."}</Selection>
+      <Selection aria-live="polite">{selected?.name ? <>Izabrano: <strong>{selected.name}</strong>{galleryIds.has(mediaId(selected)) && <> · {usedLabel}</>}</> : "Još nije izabrana fotografija."}</Selection>
       {!permissionsLoading && !canRead && <Typography as="p" textColor="danger600" role="alert">Nemate dozvolu za čitanje Media Library.</Typography>}
       {state.error && <div role="alert">
         <Typography as="p" textColor="danger600">{state.error}</Typography>
@@ -150,7 +150,7 @@ function ExistingPhotoPicker({ onClose, onSelect, value, galleryIds }) {
           return <Card key={asset.id} type="button" $selected={isSelected} aria-pressed={isSelected} onClick={() => setSelected(asset)}>
             {thumbnail && <img src={prefixFileUrlWithBackendUrl(thumbnail)} alt="" loading="lazy" decoding="async" />}
             <strong>{asset.name}</strong>
-            {galleryIds.has(mediaId(asset)) ? <Badge>Već u ovoj galeriji</Badge> : <Typography variant="pi">U Media Library</Typography>}
+            {galleryIds.has(mediaId(asset)) ? <Badge>{usedLabel}</Badge> : <Typography variant="pi">U Media Library</Typography>}
             {isSelected && <Typography as="p" variant="pi" fontWeight="bold">Izabrana za ovaj red</Typography>}
           </Card>;
         })}</Grid>
@@ -168,17 +168,30 @@ function ExistingPhotoPicker({ onClose, onSelect, value, galleryIds }) {
 
 export function createGalleryMediaField(NativeMedia) {
   return forwardRef(function GalleryMediaField(props, ref) {
-    const { slug, modifiedData } = useCMEditViewDataManager();
+    const { slug, modifiedData, onChange, isCreatingEntry, createActionAllowedFields, updateActionAllowedFields } = useCMEditViewDataManager();
     const [open, setOpen] = useState(false);
-    const galleryIds = useMemo(() => galleryMediaIds(modifiedData?.images), [modifiedData?.images]);
-    const isGalleryImage = slug === GALLERY_UID && /^images\.\d+\.image$/.test(props.name);
-    if (!isGalleryImage) return <NativeMedia {...props} ref={ref} />;
+    const article = slug === ARTICLE_UID && isArticlePhotoField(props.name);
+    const usedIds = useMemo(() => article ? articleMediaIds(modifiedData) : galleryMediaIds(modifiedData?.images),
+      [article, modifiedData?.images, modifiedData?.cover, modifiedData?.coverMeta, modifiedData?.bodyImages, modifiedData?.imageCredits]);
+    if (!article && !(slug === GALLERY_UID && /^images\.\d+\.image$/.test(props.name))) return <NativeMedia {...props} ref={ref} />;
     const value = Array.isArray(props.value) ? props.value[0] : props.value;
+    const writable = isCreatingEntry ? createActionAllowedFields : updateActionAllowedFields;
+    const canEditCover = Array.isArray(writable) && writable.includes("cover");
+    const select = (event) => {
+      if (!article) return props.onChange(event);
+      const [field, ...related] = selectArticlePhoto(props.name, event.target.value, modifiedData, canEditCover);
+      props.onChange(field);
+      for (const change of related) onChange(change);
+    };
     return <>
-      <div style={{ marginBottom: 12 }}><Button id={props.name} type="button" variant="secondary" aria-invalid={Boolean(props.error)} disabled={props.disabled} onClick={() => setOpen(true)}>Pretraži postojeće fotografije</Button></div>
-      <NativeMedia {...props} ref={ref} />
-      {open && <ExistingPhotoPicker value={value} galleryIds={galleryIds} onClose={() => setOpen(false)} onSelect={(asset) => {
-        props.onChange({ target: { name: props.name, value: asset } });
+      <div style={{ marginBottom: 12 }}>
+        {article && value?.name && <Typography as="p" fontWeight="bold" style={{ overflowWrap: "anywhere" }}>Izabrana fotografija: {value.name}</Typography>}
+        {article && props.name === "coverMeta.image" && <Typography as="p" style={{ marginBlock: 8 }}>{canEditCover ? "Izbor fotografije ovde menja i naslovnu fotografiju članka. Proverite potpis i opis." : "Naslovnu fotografiju menja urednik koji može da uređuje to polje."}</Typography>}
+        <Button id={props.name} type="button" variant="secondary" aria-invalid={Boolean(props.error)} disabled={props.disabled} onClick={() => setOpen(true)}>Pretraži postojeće fotografije</Button>
+      </div>
+      <NativeMedia {...props} onChange={select} ref={ref} />
+      {open && <ExistingPhotoPicker value={value} galleryIds={usedIds} usedLabel={article ? "Već u ovom članku" : "Već u ovoj galeriji"} onClose={() => setOpen(false)} onSelect={(asset) => {
+        select({ target: { name: props.name, value: asset } });
         setOpen(false);
       }} />}
     </>;

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useCMEditViewDataManager } from "@strapi/helper-plugin";
 import { useIntl } from "react-intl";
 import styled from "styled-components";
-import { GALLERY_UID, imageLabel, focusGalleryField, galleryErrorEntries, galleryGeneralErrors } from "../../gallery-workflow-utils";
+import { ARTICLE_UID, GALLERY_UID, mediaId, imageLabel, focusGalleryField, galleryErrorEntries, galleryGeneralErrors } from "../../gallery-workflow-utils";
 import GalleryWriteRecovery from "../GalleryWriteRecovery";
 
 const Panel = styled.section`
@@ -58,6 +58,38 @@ export default function GalleryWorkflow() {
     if (changed) onChange({ target: { name: "images", value: labelledImages, type: "json" } }, firstPass);
   }, [slug, images, initialData, onChange]);
 
+  // Update only the private label leaf. Replacing a whole repeatable component
+  // from an effect can replay a stale copy of its image while the editor is saving.
+  useEffect(() => {
+    if (slug !== ARTICLE_UID) return;
+    for (const key of ["bodyImages", "imageCredits"]) {
+      (modifiedData?.[key] || []).forEach((row, index) => {
+        const label = imageLabel(row, index);
+        if (row.adminLabel === label) return;
+        const initial = initialData?.[key]?.[index];
+        const sameRow = initial?.id != null && initial.id === row.id && mediaId(initial.image) === mediaId(row.image)
+          && (initial.internalName || "") === (row.internalName || "");
+        onChange({ target: { name: `${key}.${index}.adminLabel`, value: label, type: "string" } }, sameRow);
+      });
+    }
+  }, [slug, modifiedData?.bodyImages, modifiedData?.imageCredits, initialData, onChange]);
+
+  if (slug === ARTICLE_UID) {
+    const cta = modifiedData?.cta;
+    const hasLabel = cta && Object.entries(cta).some(([key, value]) => /^label(?:_|$)/.test(key) && typeof value === "string" && value.trim());
+    const raw = typeof cta?.url === "string" ? cta.url.trim() : "";
+    const validUrl = (() => {
+      if (!raw || /[\\\u0000-\u001f\u007f]/.test(raw) || raw.startsWith("//") || !/^(?:\/|https?:\/\/)/i.test(raw)) return false;
+      try { const u = new URL(raw, "https://avangarda.media"); return !u.username && !u.password && !u.pathname.startsWith("//"); } catch { return false; }
+    })();
+    const mismatch = mediaId(modifiedData?.coverMeta?.image) && mediaId(modifiedData.coverMeta.image) !== mediaId(modifiedData?.cover);
+    if (!mismatch && !(hasLabel && !validUrl) && !(raw && !hasLabel)) return null;
+    return <Panel aria-label="Napomene za članak" role="status">
+      {hasLabel && !validUrl && <p><strong>Link na kraju članka:</strong> tekst je unet. U polje „URL” upišite adresu članka (npr. /sr/a/…) ili punu https adresu. Bez ispravne adrese link neće biti prikazan.</p>}
+      {raw && !hasLabel && <p><strong>Link na kraju članka:</strong> unesite i tekst koji čitalac treba da vidi.</p>}
+      {mismatch && <p>Fotografija u podacima o naslovnoj razlikuje se od izabrane naslovne. Proverite fajl, potpis i opis pre objave.</p>}
+    </Panel>;
+  }
   if (slug !== GALLERY_UID) return null;
   const knownFields = new Set(Object.keys({ ...initialData, ...modifiedData }));
   const errors = galleryErrorEntries(formErrors).filter(([path]) => knownFields.has(path.split(".")[0]));

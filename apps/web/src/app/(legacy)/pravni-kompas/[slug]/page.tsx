@@ -153,7 +153,7 @@ export default async function LegalResourceDetailPage({
   const item = await fetchLegalResourceBySlug(lang, params.slug);
   const documentSource = item ? await resolveLegalDocumentSource(item) : null;
   const officialSourceUrl = getSafeOfficialSourceUrl(item?.officialSourceUrl);
-  const canRequestPdf = documentSource?.kind === "pdf";
+  const canRequestPdf = documentSource?.kind === "pdf" || documentSource?.kind === "verified-pdf";
   const canDownloadDocx = documentSource?.kind === "docx";
   const pdfOpenUrl = item && canRequestPdf ? buildLegalDocumentEndpoint(item.slug, lang, "inline") : "";
   const pdfDownloadHref = item && (canRequestPdf || canDownloadDocx) ? buildLegalDocumentEndpoint(item.slug, lang, "attachment") : "";
@@ -172,7 +172,7 @@ export default async function LegalResourceDetailPage({
                 <span className="eyebrow">{copy.legalCompassLabel}</span>
                 <h1 className="subpage-hero__title">{item.title}</h1>
                 <div className="resource-hub__hero-pills">
-                  <span className="topic-pill">{getLegalResourceTypeLabel(item.type, lang)}</span>
+                  <span className="topic-pill" data-legal-type={item.type}>{getLegalResourceTypeLabel(item.type, lang)}</span>
                   <span className="topic-pill">{getFrameworkLabel(item.countryOrFramework, lang)}</span>
                   {item.legalArea ? <span className="topic-pill">{item.legalArea}</span> : null}
                 </div>

@@ -192,7 +192,7 @@ export function LegalCatalogue({ lang, initial, copy, catalogueCopy }: {
         {data.items.length ? <div className={`resource-hub__resource-grid ${styles.grid}`}>
           {data.items.map((resource) => <article key={resource.slug} className={`panel resource-hub__resource-card ${styles.card}`}>
             <div className="resource-hub__resource-meta">
-              <span className="topic-pill">{resource.typeLabel}</span><span className="topic-pill">{resource.frameworkLabel}</span>
+              <span className="topic-pill" data-legal-type={resource.resourceType}>{resource.typeLabel}</span><span className="topic-pill">{resource.frameworkLabel}</span>
             </div>
             <h3 className={`resource-hub__card-title ${styles.title}`}><a href={resource.href}>{resource.title}</a></h3>
             {resource.shortDescription && <p className={`resource-hub__card-copy ${styles.description}`}>{resource.shortDescription}</p>}

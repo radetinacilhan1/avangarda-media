@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
 const root=path.resolve(__dirname,'../src');
-let item,responseBytes,responseType='application/octet-stream',fetches=0;
+let item,responseBytes,responseType='application/octet-stream',fetches=0,originOffline=false;
 const docxUrl='https://documents.gov.rs/current-law.docx';
 function docxFixture() {
   // Minimal stored ZIP containing a real OOXML document; no remote dependency.
@@ -29,7 +29,7 @@ function load(file){
     if(name.startsWith('@/lib/'))return load(name.slice(2)+'.ts');
     return require(name);
   };
-  const mockFetch=async url=>{fetches++;const response=new Response(responseBytes,{status:200,headers:{'Content-Type':responseType}});Object.defineProperty(response,'url',{value:String(url)});return response;};
+  const mockFetch=async url=>{fetches++;if(originOffline)throw Error("unreachable");const response=new Response(responseBytes,{status:200,headers:{'Content-Type':responseType}});Object.defineProperty(response,'url',{value:String(url)});return response;};
   new Function('require','module','exports','fetch',code)(imported,module,module.exports,mockFetch);
   return module.exports;
 }
@@ -51,8 +51,34 @@ async function main(){
   assert.equal((await documents.resolveLegalDocumentSource(item)).kind,'pdf');
   const pdfResponse=await GET(new Request('https://avangarda.media/api/legal-resource-download?slug=current-law&mode=inline'));
   assert.equal(pdfResponse.status,200);assert.equal(pdfResponse.headers.get('Content-Type'),'application/pdf');assert.match(pdfResponse.headers.get('Content-Disposition'),/^inline;.*current-law\.pdf/);
+  const seed = require('../../cms/data/legal-compass/conventions-forms.json');
+  const open = (slug, mode) => GET(new Request('https://avangarda.media/api/legal-resource-download?slug='+slug+'&mode='+mode));
+  for (const {data,sha256} of seed) {
+    item={...data,pdfUrl:'',downloadableUrl:''};
+    const prior=fetches;
+    const reviewed=await documents.resolveLegalDocumentSource(item);
+    assert.equal(reviewed.kind,'verified-pdf'); assert.equal(reviewed.sha256,sha256);
+    const inline=await open(item.slug,'inline');
+    assert.equal(inline.status,307); assert.equal(inline.headers.get('location'),data.officialSourceUrl);
+    assert.equal(fetches,prior,'Rendering or opening the reviewed original does not probe the institution');
+    originOffline=true;
+    const available=await open(item.slug,'attachment');
+    assert.equal(available.status,307);assert.equal(available.headers.get('location'),data.officialSourceUrl);
+    originOffline=false;
+    const mismatch=await open(item.slug,'attachment');
+    assert.equal(mismatch.status,502);assert.equal((await mismatch.json()).error,'OFFICIAL_DOCUMENT_CHANGED');
+    const replaced=await documents.resolveLegalDocumentSource({...item,pdfUrl:'https://documents.gov.rs/replacement.pdf'});
+    assert.equal(replaced.source,'pdfFile');
+    const changedUrl=await documents.resolveLegalDocumentSource({...item,officialSourceUrl:'https://documents.gov.rs/other.pdf'});
+    assert.notEqual(changedUrl.kind,'verified-pdf');
+    assert.notEqual((await documents.resolveLegalDocumentSource({...item,type:'guide'})).kind,'verified-pdf');
+    originOffline=true;
+    item={...item,officialSourceUrl:'https://documents.gov.rs/other.pdf'};
+    assert.equal((await open(item.slug,'attachment')).status,404);
+    originOffline=false;
+  }
   item=null;assert.equal((await GET(new Request('https://avangarda.media/api/legal-resource-download?slug=missing-law'))).status,404);
   if(process.argv[2]){responseBytes=fs.readFileSync(path.resolve(process.argv[2]));responseType='application/octet-stream';assert.equal((await documents.fetchLegalDocx(docxUrl)).bytes.length,responseBytes.length);}
-  console.log('PASS legal documents: existing PDF inline/download, DOCX attachment and filename, actual OOXML signatures, generic ZIP/macro/private-IP rejection, missing resource.');
+  console.log('PASS legal documents: existing PDF inline/download, DOCX attachment and filename, curated sources and attachment priority, actual OOXML signatures, generic ZIP/macro/private-IP rejection, missing resource.');
 }
 main().catch(e=>{console.error(e.stack);process.exitCode=1;});

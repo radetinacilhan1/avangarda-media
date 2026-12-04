@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { fetchLegalResourceBySlug } from "@/lib/human-rights";
@@ -56,12 +57,28 @@ export async function GET(request: Request) {
     }
 
     const source = await resolveLegalDocumentSource(item);
-    if (source.kind !== "pdf" && source.kind !== "docx") {
+    if (source.kind !== "pdf" && source.kind !== "verified-pdf" && source.kind !== "docx") {
       return noStoreJson("PDF_NOT_AVAILABLE", 404);
     }
 
+    // The destination here is a fixed, reviewed URL, never a request parameter.
+    const original = source.kind === "verified-pdf"
+      ? () => new Response(null, { status: 307, headers: { Location: source.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } })
+      : null;
+    if (disposition === "inline" && original) return original();
+
     const isDocx = source.kind === "docx";
-    const document = isDocx ? await fetchLegalDocx(source.url) : await fetchLegalPdf(source.url);
+    let document;
+    try {
+      document = isDocx ? await fetchLegalDocx(source.url) : await fetchLegalPdf(source.url);
+    } catch (error) {
+      // Some institutions refuse server-side requests. The reader can still save
+      // the reviewed original from the publisher. Never redirect a generic CMS URL.
+      if (original && !(error instanceof Error && ["INVALID_PDF_SIGNATURE", "DOCUMENT_TOO_LARGE"].includes(error.message))) return original();
+      throw error;
+    }
+    if (source.kind === "verified-pdf" && createHash("sha256").update(document.bytes).digest("hex") !== source.sha256)
+      return noStoreJson("OFFICIAL_DOCUMENT_CHANGED", 502);
     const filename = (isDocx ? sanitizeLegalDocxFilename : sanitizeLegalPdfFilename)(item.slug || item.fileLabel || item.title);
     const servedDisposition = isDocx ? "attachment" : disposition;
 

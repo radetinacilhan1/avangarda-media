@@ -1,6 +1,7 @@
 "use strict";
 
 const GALLERY_UID = "api::gallery.gallery";
+const ARTICLE_UID = "api::article.article";
 const IMAGE_COMPONENT_UID = "shared.article-image-credit";
 
 function mediaId(media) {
@@ -19,8 +20,34 @@ function galleryMediaIds(images) {
   return new Set((images || []).map((row) => mediaId(row?.image)).filter(Boolean));
 }
 
+function isArticlePhotoField(name) {
+  return name === "cover" || name === "coverMeta.image" || /^(?:imageCredits|bodyImages)\.\d+\.image$/.test(name);
+}
+
+function articleMediaIds(data) {
+  return galleryMediaIds([{ image: data?.cover }, data?.coverMeta, ...(data?.bodyImages || []), ...(data?.imageCredits || [])]);
+}
+
+// Only an explicit selection in the cover details may also set the main cover.
+// Never use an image-credit component's own ID as an upload ID.
+function selectArticlePhoto(name, file, data, canEditCover) {
+  const updates = [{ target: { name, value: file } }];
+  if (name === "coverMeta.image" && file && canEditCover && mediaId(file) !== mediaId(data?.cover))
+    updates.push({ target: { name: "cover", value: file } });
+  const bodyRow = /^bodyImages\.(\d+)\.image$/.exec(name);
+  if (bodyRow) {
+    const row = data?.bodyImages?.[Number(bodyRow[1])];
+    const previous = row?.image;
+    // matchUrl may be a legacy URL-only image. Explicit replacement/removal in a body
+    // block must not resurrect it. Inline imageCredits use matchUrl for a different purpose.
+    if (row?.matchUrl && mediaId(previous) !== mediaId(file))
+      updates.push({ target: { name: `bodyImages.${bodyRow[1]}.matchUrl`, value: "", type: "string" } });
+  }
+  return updates;
+}
+
 function galleryLayout({ layout, ...rest }) {
-  if (layout?.contentType?.uid !== GALLERY_UID || !layout.components?.[IMAGE_COMPONENT_UID]) return { layout, ...rest };
+  if (![GALLERY_UID, ARTICLE_UID].includes(layout?.contentType?.uid) || !layout.components?.[IMAGE_COMPONENT_UID]) return { layout, ...rest };
   const component = layout.components[IMAGE_COMPONENT_UID];
   const edit = (component.layouts?.edit || [])
     .map((row) => row.filter((field) => !["internalName", "adminLabel"].includes(field.name)))
@@ -107,4 +134,4 @@ function galleryGeneralErrors(errors, knownFields = new Set()) {
   return messages;
 }
 
-module.exports = { GALLERY_UID, IMAGE_COMPONENT_UID, mediaId, imageLabel, galleryMediaIds, galleryLayout, focusGalleryField, galleryErrorEntries, galleryGeneralErrors };
+module.exports = { GALLERY_UID, ARTICLE_UID, isArticlePhotoField, articleMediaIds, selectArticlePhoto, IMAGE_COMPONENT_UID, mediaId, imageLabel, galleryMediaIds, galleryLayout, focusGalleryField, galleryErrorEntries, galleryGeneralErrors };

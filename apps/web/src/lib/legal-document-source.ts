@@ -14,6 +14,7 @@ type PdfSourceKind = "pdfFile" | "downloadableFile" | "officialSourceUrl";
 const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export type LegalDocumentSource =
+  | { kind: "verified-pdf"; source: "officialSourceUrl"; url: string; sha256: string }
   | {
       kind: "docx";
       source: "pdfFile" | "downloadableFile";
@@ -42,6 +43,28 @@ export type LegalDocumentSource =
       contentType: "";
       status: 0;
     };
+
+// Fingerprints from the reviewed Strapi seed. Only an exact published record may use this direct source.
+const verifiedPdfs = new Map<string, { type: string; url: string; sha256: string }>([
+  ["evropska-konvencija-o-ljudskim-pravima", { type: "international_document",
+    url: "https://www.echr.coe.int/documents/604084/839313/Convention_SRP.pdf/193521ba-6c28-0e04-211c-0ec52b488d12?version=1.1&t=1675077932530&download=true",
+    sha256: "a27d6b3bdb8f2fba9aa84fe6369889571144132d87c0e3af23412bd477725073" }],
+  ["konvencija-un-o-pravima-deteta", { type: "international_document",
+    url: "https://www.unicef.org/serbia/media/3186/file/Konvencija%20o%20pravima%20deteta.pdf",
+    sha256: "a00fb8fad9c8f276b4b6b9ca595460cee4ed5bd9ea67d9ac1c41d2238f2ac4e1" }],
+  ["konvencija-un-o-pravima-osoba-sa-invaliditetom", { type: "international_document",
+    url: "https://www.parlament.gov.rs/upload/archive/files/lat/pdf/zakoni/2009/980-09Lat.pdf",
+    sha256: "69b945d2719f19943eb908db4d43b57e41de9344c5e10d8a563f8c487921cedc" }],
+  ["predstavka-evropskom-sudu-za-ljudska-prava", { type: "template",
+    url: "https://www.echr.coe.int/documents/604084/839313/Application_Form_SRP.pdf/da273f2e-1995-fef2-38db-17edf4fe1fc5?version=1.1&t=1675077661441&download=true",
+    sha256: "e4bc58f8cddb9863e11fc13576ae4933af5a337662bd8159540235b912e6c7fe" }],
+  ["esljp-obrazac-punomocja", { type: "template",
+    url: "https://www.echr.coe.int/documents/604084/839313/Authority_Form_SRP.pdf/d06b3bec-c3a3-e36b-faa4-8b42a561ac1e?version=1.1&t=1675078040057&download=true",
+    sha256: "f17728b8380d447c2fdc14400b9b4cd1c8cc68cb043297789ace9d4a698f189c" }],
+  ["zahtev-za-odobravanje-besplatne-pravne-pomoci", { type: "template",
+    url: "https://www.malocrnice.ls.gov.rs/wp-content/uploads/2025/07/Obrazac-zahteva-BPP_Malo-Crnice.pdf",
+    sha256: "3cc2154c0fde397c97efd67ca136073973c0dff5f0612b21555bef43d5b10029" }],
+]);
 
 type SafeFetchResult = {
   response: Response;
@@ -220,8 +243,15 @@ async function probeDocumentUrl(url: string) {
 }
 
 export async function resolveLegalDocumentSource(
-  item: Pick<LegalResourceItem, "pdfUrl" | "downloadableUrl" | "officialSourceUrl">
+  item: Pick<LegalResourceItem, "slug" | "type" | "pdfUrl" | "downloadableUrl" | "officialSourceUrl">
 ): Promise<LegalDocumentSource> {
+  // Reading the catalogue should not depend on six publishers accepting a range probe.
+  // A file chosen by an editor always follows the existing attachment path.
+  const reviewed = verifiedPdfs.get(item.slug);
+  if (!item.pdfUrl && !item.downloadableUrl && reviewed && reviewed.type === item.type && reviewed.url === item.officialSourceUrl) {
+    return { kind: "verified-pdf", source: "officialSourceUrl", url: reviewed.url, sha256: reviewed.sha256 };
+  }
+
   const linkedCandidates: Array<{ source: "pdfFile" | "downloadableFile"; url: string }> = [
     { source: "pdfFile", url: item.pdfUrl },
     { source: "downloadableFile", url: item.downloadableUrl },
