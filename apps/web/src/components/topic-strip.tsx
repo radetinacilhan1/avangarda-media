@@ -25,6 +25,8 @@ type TopicStripProps = {
 
 const CARD_MIN_WIDTH = 168;
 const CARD_GAP = 12;
+// Keep in sync with .hero-grid__topic-slot, including phones in landscape.
+const PHONE_QUERY = "(max-width: 767px), (pointer: coarse) and (max-height: 500px)";
 export const TOPIC_AUTOPLAY_INTERVAL = 6000;
 export const TOPIC_MANUAL_COOLDOWN = 10000;
 
@@ -56,7 +58,27 @@ export function nextTopicAutoplayIndex(index: number, itemCount: number) {
   return itemCount > 1 ? Math.min(itemCount, Math.max(0, index) + 1) : 0;
 }
 
+// Render desktop links on the server, but wait for the viewport before
+// installing observers or timers. Crossing the breakpoint cleans up the carousel.
+export function HomeTopicStrip(props: TopicStripProps) {
+  const [phone, setPhone] = useState<boolean | null>(null);
+  useEffect(() => {
+    const media = window.matchMedia(PHONE_QUERY);
+    const update = () => setPhone(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  return phone ? null : (
+    <div className="hero-grid__topic-slot">
+      <TopicStrip {...props} active={phone === false} />
+    </div>
+  );
+}
+
 export function TopicStrip({
+  active = true,
   label,
   items,
   lang = "sr",
@@ -65,7 +87,7 @@ export function TopicStrip({
   controlsLabel = "Topic navigation controls",
   previousLabel = "Previous topics",
   nextLabel = "Next topics"
-}: TopicStripProps) {
+}: TopicStripProps & { active?: boolean }) {
   const visibleItems = items.filter((item) => item.label.trim() && item.href.trim());
   const sectionRef = useRef<HTMLElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -93,7 +115,7 @@ export function TopicStrip({
   const playbackCopy = TOPIC_PLAYBACK_LABELS[lang];
   // Only the visible prefix is copied. The semantic keyboard list stays unique.
   const copies = canNavigate ? visibleItems.slice(0, visibleCount) : [];
-  const mayAutoplay = topicAutoplayAllowed({ canNavigate, userPaused, reducedMotion,
+  const mayAutoplay = active && topicAutoplayAllowed({ canNavigate, userPaused, reducedMotion,
     inView, pageVisible, hovered, focused, touching });
 
   function markInteraction() {
@@ -168,7 +190,7 @@ export function TopicStrip({
 
   useEffect(() => {
     const section = sectionRef.current;
-    if (!section) return;
+    if (!active || !section) return;
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const updateMotion = () => { if (media.matches) freezePendingScroll(); setReducedMotion(media.matches); };
     const updateVisibility = () => {
@@ -190,11 +212,11 @@ export function TopicStrip({
       media.removeEventListener("change", updateMotion);
       document.removeEventListener("visibilitychange", updateVisibility);
     };
-  }, [visibleItems.length]);
+  }, [active, visibleItems.length]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport) return;
+    if (!active || !viewport) return;
     let resizeFrame = 0;
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -244,7 +266,7 @@ export function TopicStrip({
       viewport.removeEventListener("scrollend", settle);
       viewport.removeEventListener("wheel", onWheel);
     };
-  }, [visibleItems.length, dir, visibleCount]);
+  }, [active, visibleItems.length, dir, visibleCount]);
 
   useEffect(() => {
     if (!mayAutoplay) return;

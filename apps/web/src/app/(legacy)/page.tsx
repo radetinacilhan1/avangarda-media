@@ -14,7 +14,7 @@ import { EditorialSignalCard, type EditorialSignalCardData } from "@/components/
 import { SignalBlock } from "@/components/signal-block";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
-import { TopicStrip } from "@/components/topic-strip";
+import { HomeTopicStrip } from "@/components/topic-strip";
 import { getAuthorLabel, localizeArticle, localizeDailyQuestion, localizeEditorialSignal, localizeHomepageEditorialCard, localizeHomepageSidebarItem, localizeTopic } from "@/lib/content";
 import { compareEditorialArticles, fetchHomepageImpactMetrics, fetchPublishedArticlesWithSource, getEditorialBadges, hasEditorialSignal } from "@/lib/editorial";
 import {
@@ -1374,18 +1374,16 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
                 </section>
               ) : null}
 
-              <div className="hero-grid__topic-slot">
-                <TopicStrip
-                  lang={lang}
-                  label={themesLabel}
-                  items={topicStripItems}
-                  dir={dir}
-                  ariaLabel={topicStripAriaLabel}
-                  controlsLabel={topicStripControlsLabel}
-                  previousLabel={topicStripPreviousLabel}
-                  nextLabel={topicStripNextLabel}
-                />
-              </div>
+              <HomeTopicStrip
+                lang={lang}
+                label={themesLabel}
+                items={topicStripItems}
+                dir={dir}
+                ariaLabel={topicStripAriaLabel}
+                controlsLabel={topicStripControlsLabel}
+                previousLabel={topicStripPreviousLabel}
+                nextLabel={topicStripNextLabel}
+              />
 
               {finalDailyQuestion ? (
                 <div className="hero-grid__poll-slot">

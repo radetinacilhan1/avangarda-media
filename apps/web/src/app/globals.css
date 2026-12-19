@@ -1682,6 +1682,13 @@ textarea,
   margin-top: 14px;
 }
 
+/* The same query in HomeTopicStrip unmounts the carousel after hydration. */
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  .hero-grid__topic-slot {
+    display: none;
+  }
+}
+
 .hero-grid__topic-slot .topic-strip {
   gap: 14px;
   padding: 14px 16px 12px;

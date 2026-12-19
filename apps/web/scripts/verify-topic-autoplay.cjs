@@ -9,13 +9,14 @@ const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, "../src/com
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }
 }).outputText;
 
-function mount(dir = "ltr", layoutWidth = 720) {
-  let now = 0, serial = 0, hookIndex = 0, dirty = true, tree, intersection, motionListener;
+function mount(dir = "ltr", layoutWidth = 720, phone = false) {
+  let now = 0, serial = 0, hookIndex = 0, dirty = true, tree, intersection, motionListener, phoneListener;
   let hooks = [], pendingEffects = [], sourceCards = [], copies = [], transitionCalls = [];
   const timers = new Map(), listeners = new Map(), documentListeners = new Map();
   const schedule = (fn, delay = 0) => { const id = ++serial; timers.set(id, { fn, at: now + delay }); return id; };
   const clear = id => timers.delete(id);
   const media = { matches: false, addEventListener(_type, fn) { motionListener = fn; }, removeEventListener() {} };
+  const viewportQuery = { matches: phone, addEventListener(_type, fn) { phoneListener = fn; }, removeEventListener() {} };
   const document = { visibilityState: "visible", addEventListener(type, fn) { documentListeners.set(type, fn); }, removeEventListener(type) { documentListeners.delete(type); } };
   const section = { contains: value => Boolean(value?.inside) };
   const viewport = {
@@ -39,7 +40,10 @@ function mount(dir = "ltr", layoutWidth = 720) {
       return card ? { focus() { tree.props.onFocusCapture(); card.props.onFocus(); } } : null;
     }
   };
-  const window = { matchMedia: () => media, requestAnimationFrame: fn => schedule(() => fn(now), 16), cancelAnimationFrame: clear };
+  const window = {
+    matchMedia: query => query === "(prefers-reduced-motion: reduce)" ? media : viewportQuery,
+    requestAnimationFrame: fn => schedule(() => fn(now), 16), cancelAnimationFrame: clear
+  };
   const react = {
     useRef(value) { const slot = hookIndex++; return hooks[slot] ||= { current: value }; },
     useState(value) {
@@ -74,7 +78,14 @@ function mount(dir = "ltr", layoutWidth = 720) {
     while (dirty) {
       assert.ok(++passes < 30, "Hook render loop must converge");
       dirty = false; hookIndex = 0; pendingEffects = [];
-      tree = result.exports.TopicStrip(props);
+      const slot = result.exports.HomeTopicStrip(props);
+      if (slot) {
+        const child = slot.props.children;
+        tree = child.type(child.props);
+      } else {
+        for (const hook of hooks.splice(hookIndex)) hook.cleanup?.();
+        tree = null;
+      }
       const nodes = flatten(tree);
       sourceCards = nodes.filter(node => node.type === "a" && node.props["data-copy"] === "false");
       copies = nodes.filter(node => node.type === "a" && node.props["data-copy"] === "true");
@@ -98,6 +109,8 @@ function mount(dir = "ltr", layoutWidth = 720) {
   }
   flush(); advance(20);
   return { exports: result.exports, viewport, advance,
+    phone(value) { viewportQuery.matches = value; phoneListener(); flush(); },
+    get scheduled() { return serial; }, get pending() { return timers.size; },
     get tree() { return tree; }, get sourceCards() { return sourceCards; }, get copies() { return copies; },
     get smoothCalls() { return transitionCalls.filter(call => call.behavior === "smooth"); },
     visible(value) { intersection([{ isIntersecting: value, intersectionRatio: value ? 1 : 0 }]); flush(); },
@@ -116,6 +129,23 @@ function mount(dir = "ltr", layoutWidth = 720) {
     }
   };
 }
+
+const mobile = mount("ltr", 360, true);
+assert.equal(mobile.tree, null, "No topic slot on a phone");
+assert.equal(mobile.scheduled, 0, "No carousel work during phone hydration");
+mobile.phone(false);
+mobile.visible(true);
+mobile.advance(6002);
+assert.equal(mobile.smoothCalls.length, 1, "Widening the viewport enables the desktop strip");
+mobile.phone(true);
+assert.equal(mobile.tree, null);
+assert.equal(mobile.pending, 0, "Narrowing the viewport cancels autoplay and pending scroll work");
+mobile.advance(12000);
+assert.equal(mobile.smoothCalls.length, 1);
+mobile.phone(false);
+mobile.visible(true);
+mobile.advance(6002);
+assert.equal(mobile.smoothCalls.length, 2, "A second desktop mount has a single timer");
 
 const strip = mount();
 const e = strip.exports;
