@@ -159,10 +159,10 @@ async function readHeadlineSelection(app, configuration, withCards = false) {
   const state = normalizeState(config?.headlineState);
   const fields = ["id", "title", "slug", "publishedAt"];
   if (withCards) {
-    fields.push("subtitle", "section", "style", "focus", "videoEmbedUrl", "readingTime", "year");
+    fields.push("subtitle", "section", "style", "focus", "videoEmbedUrl", "readingTime", "year", "editorialDate");
     for (const language of ["en", "tr", "fr", "de", "es", "el", "ar"]) fields.push(`title_${language}`, `subtitle_${language}`, `focus_${language}`);
   }
-  const articles = await publishedArticles(app, state.articleIds, fields, withCards ? { cover: true, authors: { fields: ["id", "name", "slug"] }, editorialControl: true, topics: true, editorialDirection: true } : undefined);
+  const articles = await publishedArticles(app, state.articleIds, fields, withCards ? { cover: true, coverMeta: { fields: ["rotation"] }, authors: { fields: ["id", "name", "slug"] }, editorialControl: true, topics: true, editorialDirection: true } : undefined);
   return {
     headlineSelection: { initialized: state.initialized, revision: state.revision, articleIds: articles.map((article) => Number(article.id)) },
     headlineArticles: articles,

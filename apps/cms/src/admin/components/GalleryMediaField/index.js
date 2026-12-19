@@ -4,6 +4,7 @@ import { getFetchClient, prefixFileUrlWithBackendUrl, useCMEditViewDataManager, 
 import styled, { createGlobalStyle } from "styled-components";
 import { ARTICLE_UID, GALLERY_UID, galleryMediaIds, articleMediaIds, isArticlePhotoField, selectArticlePhoto, mediaId } from "../../gallery-workflow-utils";
 import { createDebouncedGallerySearch, galleryReadRecovery, isReadAbort } from "../../gallery-read-recovery";
+import { rotate, rotationAt } from "../../photo-editing";
 
 const permissions = { read: [{ action: "plugin::upload.read", subject: null }] };
 const PAGE_SIZE = 12;
@@ -34,6 +35,54 @@ const Controls = styled.div`
 const Selection = styled.div`
   margin-top: 12px; color: ${({ theme }) => theme.colors.neutral800}; overflow-wrap: anywhere; line-height: 1.5;
 `;
+
+// Keep Strapi's upload picker, preview, filename and existing actions. A
+// quarter turn swaps the available axes before object-fit measures the image.
+const Preview = styled.div`
+  position: relative;
+  [aria-roledescription="slide"]:has(> img) {
+    container-type: size; height: 156px; margin-block: 32px 40px;
+  }
+  [aria-roledescription="slide"] > img {
+    image-orientation: from-image; object-fit: contain; flex-shrink: 0;
+    width: 100%; height: 100%; transform: rotate(${({ $angle }) => $angle}deg);
+  }
+  @supports (height: 1cqh) {
+    &[data-quarter-turn="true"] [aria-roledescription="slide"] > img {
+      max-width: none; max-height: none; width: 100cqh; height: 100cqw;
+    }
+  }
+`;
+const RotationTools = styled.div`
+  position: absolute; inset-inline-end: 8px; top: 26px;
+  display: flex; align-items: center; gap: 4px;
+  button {
+    display: grid; place-items: center; min-width: 32px; height: 32px;
+    padding: 4px; border: 1px solid ${({ theme }) => theme.colors.neutral300}; border-radius: 4px;
+    background: ${({ theme }) => theme.colors.neutral0}; color: ${({ theme }) => theme.colors.neutral800};
+    cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+  button:hover { background: ${({ theme }) => theme.colors.neutral200}; }
+  button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+  @media (pointer: coarse) { button { min-width: 40px; height: 40px; } }
+`;
+
+function RotationButtons({ angle, setAngle }) {
+  return <RotationTools role="group" aria-label={`Rotacija fotografije · ${angle}°`}>
+    {angle !== 0 && <button type="button" aria-label="Vrati originalnu orijentaciju"
+      title="Vrati originalnu orijentaciju" onClick={() => setAngle(0)}>{angle}° ×</button>}
+    {[-90, 90].map((delta) => {
+      const label = delta === -90 ? "Rotiraj 90° ulevo" : "Rotiraj 90° udesno";
+      return <button key={delta} type="button" title={label} aria-label={label} onClick={() => setAngle(rotate(angle, delta))}>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path transform={delta === 90 ? "translate(24 0) scale(-1 1)" : undefined}
+            d="M3 4v6h6 M3.5 10A8.5 8.5 0 1 1 5 17" />
+        </svg>
+      </button>;
+    })}
+  </RotationTools>;
+}
 
 function ExistingPhotoPicker({ onClose, onSelect, value, galleryIds, usedLabel }) {
   const [query, setQuery] = useState("");
@@ -173,11 +222,22 @@ export function createGalleryMediaField(NativeMedia) {
     const article = slug === ARTICLE_UID && isArticlePhotoField(props.name);
     const usedIds = useMemo(() => article ? articleMediaIds(modifiedData) : galleryMediaIds(modifiedData?.images),
       [article, modifiedData?.images, modifiedData?.cover, modifiedData?.coverMeta, modifiedData?.bodyImages, modifiedData?.imageCredits]);
-    if (!article && !(slug === GALLERY_UID && /^images\.\d+\.image$/.test(props.name))) return <NativeMedia {...props} ref={ref} />;
+    const gallery = slug === GALLERY_UID && (props.name === "shareImage" || /^images\.\d+\.image$/.test(props.name));
+    if (!article && !gallery) return <NativeMedia {...props} ref={ref} />;
     const value = Array.isArray(props.value) ? props.value[0] : props.value;
     const writable = isCreatingEntry ? createActionAllowedFields : updateActionAllowedFields;
     const canEditCover = Array.isArray(writable) && writable.includes("cover");
+    const { path, angle, writable: canRotate } = rotationAt(props.name, modifiedData, writable);
+    const coverDetails = props.name === "coverMeta.image";
+    const mismatch = coverDetails && mediaId(value) !== mediaId(modifiedData.cover);
+    const shownAngle = mismatch ? 0 : angle;
+    const setAngle = (next) => onChange({ target: { name: path, type: "integer", value: next } });
     const select = (event) => {
+      // A replacement starts at its own orientation. Clearing the optional
+      // cover details image does not remove or reset the actual cover.
+      const next = event.target.value;
+      const previous = coverDetails ? modifiedData.cover : value;
+      if (canRotate && angle && (!coverDetails || (next && canEditCover)) && mediaId(next) !== mediaId(previous)) setAngle(0);
       if (!article) return props.onChange(event);
       const [field, ...related] = selectArticlePhoto(props.name, event.target.value, modifiedData, canEditCover);
       props.onChange(field);
@@ -189,7 +249,10 @@ export function createGalleryMediaField(NativeMedia) {
         {article && props.name === "coverMeta.image" && <Typography as="p" style={{ marginBlock: 8 }}>{canEditCover ? "Izbor fotografije ovde menja i naslovnu fotografiju članka. Proverite potpis i opis." : "Naslovnu fotografiju menja urednik koji može da uređuje to polje."}</Typography>}
         <Button id={props.name} type="button" variant="secondary" aria-invalid={Boolean(props.error)} disabled={props.disabled} onClick={() => setOpen(true)}>Pretraži postojeće fotografije</Button>
       </div>
-      <NativeMedia {...props} onChange={select} ref={ref} />
+      <Preview $angle={shownAngle} data-quarter-turn={shownAngle % 180 !== 0}>
+        <NativeMedia {...props} onChange={select} ref={ref} />
+        {value?.url && !props.disabled && !mismatch && canRotate && <RotationButtons angle={angle} setAngle={setAngle} />}
+      </Preview>
       {open && <ExistingPhotoPicker value={value} galleryIds={usedIds} usedLabel={article ? "Već u ovom članku" : "Već u ovoj galeriji"} onClose={() => setOpen(false)} onSelect={(asset) => {
         select({ target: { name: props.name, value: asset } });
         setOpen(false);

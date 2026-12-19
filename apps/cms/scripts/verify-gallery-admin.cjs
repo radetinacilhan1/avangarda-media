@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const { GALLERY_UID, IMAGE_COMPONENT_UID, isArticlePhotoField, articleMediaIds, selectArticlePhoto, mediaId, imageLabel, galleryMediaIds, galleryLayout, focusGalleryField, galleryErrorEntries, galleryGeneralErrors } = require("../src/admin/gallery-workflow-utils");
 const schema = require("../src/components/shared/article-image-credit.json");
+const { CREDIT_FIELDS, CREDIT_INPUT, canEdit, copyCredits, rotate, rotationAt, localDateString, completeDate } = require("../src/admin/photo-editing");
 
 const originalFile = { id: 42, name: "stolice-izborna-noć.jpg", alternativeText: "Originalni alt", caption: "Originalni opis" };
 const row = { image: originalFile, caption: "Opis galerije", authorName: "Autor", internalName: "" };
@@ -82,7 +83,90 @@ assert.equal(schema.attributes.internalName.private, true);
 assert.equal(schema.attributes.adminLabel.private, true);
 assert.equal(schema.attributes.adminLabel.type, "text");
 for (const [name, attribute] of Object.entries(schema.attributes)) {
-  if (["internalName", "image", "layout", "insertAfterParagraph", "creditType", "year", "showCredit", "downloadable", "watermark"].includes(name)) continue;
+  if (["internalName", "image", "layout", "insertAfterParagraph", "creditType", "year", "photoDate", "rotation", "showCredit", "downloadable", "watermark"].includes(name)) continue;
   assert.equal(attribute.type, "text", `${name} must preserve long freeform values without varchar(255) failures`);
 }
-console.log("Gallery admin checks passed: labels, stable media IDs, shared layout isolation, aggregate errors and unsaved focus.");
+
+assert.equal(schema.attributes.year.type, "integer");
+assert.equal(schema.attributes.rotation.type, "integer");
+assert.equal(schema.attributes.photoDate.type, "string");
+const photoFields = Object.entries(schema.attributes).filter(([name]) => name !== "photoDate")
+  .map(([name, attribute]) => ({ name, fieldSchema: attribute, metadatas: { label: name } }));
+const legacyLayout = {
+  contentType: { uid: GALLERY_UID, layouts: { edit: [[{ name: "shareImage" }, { name: "shareImageRotation" }]] } },
+  components: { [IMAGE_COMPONENT_UID]: { ...component, layouts: { edit: [photoFields] } } },
+};
+const edited = galleryLayout({ layout: legacyLayout }).layout;
+const creditLayout = edited.components[IMAGE_COMPONENT_UID];
+assert.equal(creditLayout.attributes.year.type, "integer", "Do not modify Strapi schema or validators");
+assert.equal(edited.contentType.layouts.edit.flat().some((field) => field.name === "shareImageRotation"), false);
+assert.equal(creditLayout.layouts.edit.flat().some((field) => field.name === "rotation"), false);
+assert.deepEqual(creditLayout.layouts.edit.flat().filter((field) => field.fieldSchema.type === CREDIT_INPUT)
+  .map((field) => field.name).sort(), Object.keys(CREDIT_FIELDS).sort(), "All nine controls also work on a saved layout without photoDate");
+assert.equal(photoFields.find((field) => field.name === "year").fieldSchema.type, "integer");
+assert.equal(canEdit(["images"], "images", "year"), true);
+assert.equal(canEdit(["images.year"], "images", "year"), true);
+assert.equal(canEdit(["images.year"], "images", "photoDate"), false);
+
+const sameUpload = { id: 20, name: "isti.jpg" };
+const record = { images: [{ image: sameUpload }, { image: sameUpload, rotation: 90 }] };
+assert.deepEqual(rotationAt("images.0.image", record, ["images"]), { path: "images.0.rotation", writable: true, angle: 0 });
+assert.deepEqual(rotationAt("images.1.image", record, ["images.image"]), { path: "images.1.rotation", writable: false, angle: 90 });
+assert.deepEqual(rotationAt("cover", { coverMeta: null }, ["coverMeta.rotation"]), { path: "coverMeta.rotation", writable: true, angle: 0 });
+assert.equal(rotationAt("coverMeta.image", { coverMeta: { rotation: 270 } }, ["coverMeta"]).angle, 270);
+assert.equal(rotationAt("shareImage", { shareImageRotation: 180 }, ["shareImageRotation"]).angle, 180);
+for (const group of ["imageCredits", "bodyImages"]) {
+  assert.equal(rotationAt(`${group}.3.image`, {}, [group]).path, `${group}.3.rotation`);
+}
+assert.equal(rotate(0, -90), 270);
+assert.equal(rotate(270, 90), 0);
+assert.equal(rotate(90, -90), 0);
+assert.equal(rotate(90, 90), 180);
+assert.equal(rotate(180, 90), 270);
+
+const allRows = Array.from({ length: 70 }, (_, index) => ({
+  id: index + 500, image: sameUpload, internalName: `F${index}`, adminLabel: `Oznaka ${index}`,
+  altText: `Alt ${index}`, altText_ar: `بديل ${index}`, caption: `Opis ${index}`, caption_en: `Photo ${index}`,
+  layout: index % 2 ? "wide" : "inline", insertAfterParagraph: index, rotation: (index % 4) * 90,
+  downloadable: index % 2 === 0, watermark: index % 3 === 0, authorName: index === 1 ? "Drugi autor" : "  ",
+  showCredit: index === 1 ? true : null,
+}));
+Object.assign(allRows[0], {
+  creditType: "agency", authorName: "Berina Škrijelj", sourceName: "Avangarda", sourceUrl: "https://avangarda.media",
+  year: 2026, photoDate: "2026-10-25", license: "All rights reserved", copyrightNotice: "© 2026", showCredit: false,
+});
+const initial = JSON.stringify(allRows);
+const fill = copyCredits(allRows, allRows[0], 0, ["authorName"], false);
+assert.equal(fill.count, 68);
+assert.equal(fill.rows[0], allRows[0]);
+assert.equal(fill.rows[1], allRows[1]);
+assert.deepEqual(fill.rows[2], { ...allRows[2], authorName: allRows[0].authorName });
+const overwrite = copyCredits(fill.rows, fill.rows[0], 0, ["authorName"], true);
+assert.equal(overwrite.count, 1);
+assert.deepEqual(overwrite.rows[1], { ...allRows[1], authorName: allRows[0].authorName });
+assert.equal(copyCredits(allRows, allRows[2], 2, ["authorName"], true).count, 0, "No mass deletion by copying blank values");
+const toggles = copyCredits(allRows, allRows[0], 0, ["showCredit"], false);
+assert.equal(toggles.count, 68);
+assert.equal(toggles.rows[1].showCredit, true);
+assert.equal(toggles.rows[2].showCredit, false);
+const complete = copyCredits(allRows, allRows[0], 0, Object.keys(allRows[0]), true);
+assert.equal(complete.count, 69);
+const credits = Object.fromEntries(Object.keys(CREDIT_FIELDS).map((key) => [key, allRows[0][key]]));
+for (const [index, updated] of complete.rows.entries()) {
+  assert.deepEqual(updated, { ...allRows[index], ...credits }, `Only allowed credits change in row ${index}`);
+  assert.equal(updated.image, sameUpload);
+}
+assert.equal(JSON.stringify(allRows), initial, "Previewing a plan must not modify current form values");
+const dated = [{ year: 1998 }, { year: 2000, photoDate: "2000-05" }, {}, { year: 2026 }];
+const month = { year: 2026, photoDate: "2026-10" };
+assert.deepEqual(copyCredits(dated, month, -1, ["photoDate"], false).rows, [dated[0], dated[1], month, month]);
+assert.deepEqual(copyCredits(dated, month, -1, ["photoDate"], true).rows, [month, month, month, month]);
+assert.equal(copyCredits(dated, month, -1, ["year"], true).protectedDates, 1);
+assert.deepEqual(copyCredits(dated, month, -1, ["year"], true).rows[1], dated[1]);
+assert.equal(localDateString(new Date(2026, 9, 25)), "2026-10-25");
+assert.equal(localDateString(null), null);
+assert(completeDate("25.10.2026."));
+assert(completeDate("29.02.2024"));
+assert(completeDate("25.10.1825."));
+for (const value of ["2026", "10.2026", "29.02.2025", "00.01.2026", "25.13.2026"]) assert(!completeDate(value));
+console.log("Gallery admin checks passed: labels, media IDs, layouts, errors, focus, rotation, 70-photo bulk credits, date precision and permissions.");

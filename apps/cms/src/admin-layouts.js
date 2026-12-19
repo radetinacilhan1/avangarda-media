@@ -18,7 +18,7 @@ const LANGUAGE_LABELS = {
 
 const PRIMARY_FIELDS = {
   "api::article.article": [
-    "title", "subtitle", "slug", "content", "documents",
+    "title", "subtitle", "slug", "editorialDate", "content", "documents",
     "cover", "coverMeta", "imageCredits", "bodyImages", "audioEmbedUrl", "videoEmbedUrl",
     "authors", "topics", "tags", "editorialDirection", "locations", "relatedArticles", "relatedGalleries",
   ],
@@ -128,7 +128,8 @@ const FIELD_LABELS = {
   whatIsThisFor: "Čemu dokument služi", whoCanUseIt: "Ko može da ga koristi", whenToUseIt: "Kada se koristi",
   relatedHumanRights: "Povezana ljudska prava", relatedLegalResources: "Povezani pravni resursi",
   relatedTopics: "Povezane teme", relatedLocations: "Povezane lokacije", images: "Fotografije galerije",
-  shareImage: "Slika za deljenje", photographerName: "Fotograf", galleryDate: "Datum galerije", locationSummary: "Sažetak lokacije",
+  shareImage: "Slika za deljenje", photographerName: "Fotograf", galleryDate: "Datum događaja", locationSummary: "Sažetak lokacije",
+  editorialDate: "Urednički datum članka",
   role: "Uloga", shortBio: "Kratka biografija", longBio: "Duga biografija", portrait: "Portret", socialLinks: "Društvene mreže",
   locationUrl: "Link lokacije", portfolioEnabled: "Prikaži portfolio", isFounder: "Osnivač", isFeatured: "Istaknuto",
   isBreaking: "Važna vest", isTrending: "U trendu", isActive: "Aktivno", active: "Aktivno", order: "Redosled",
@@ -159,6 +160,8 @@ function getFieldLabel(name) {
 }
 
 function getFieldDescription(name, attribute) {
+  if (name === "editorialDate") return "Datum za čitaoce. Ako je prazno, prikazuje se datum objave. Ne zakazuje objavu i ne menja redosled objava.";
+  if (name === "galleryDate") return "Kada se događaj odigrao. Datum nastanka svake fotografije unosi se zasebno.";
   const { language } = splitLocalizedName(name);
   if (language) return `Prevod na ${LANGUAGE_LABELS[language]}. Ako ostane prazno, javni sajt koristi srpsku vrednost.`;
   if (name === "slug") return "Menjati samo pre prve objave; promena može pokvariti postojeće javne linkove.";
@@ -418,7 +421,36 @@ async function applyBaseAvangardaAdminLayouts(strapi) {
 async function applyAvangardaAdminLayouts(strapi) {
   await applyBaseAvangardaAdminLayouts(strapi);
   await updateArticleCtaLabel(strapi);
+  await updateDateLabels(strapi);
   await applyAppearanceAdminLayouts(strapi);
+}
+
+// Strapi appends new fields to existing layouts. Patch only the standard
+// labels and hints, leaving custom layouts, permissions and all content intact.
+async function updateDateLabels(strapi) {
+  const service = strapi.plugin("content-manager")?.service("content-types");
+  if (!service) return;
+  for (const [uid, name] of [["api::article.article", "editorialDate"], ["api::gallery.gallery", "galleryDate"]]) {
+    const model = strapi.contentTypes[uid];
+    if (!model?.attributes[name]) continue;
+    const configuration = await service.findConfiguration(model);
+    const metadatas = { ...configuration.metadatas };
+    let changed = false;
+    for (const field of [name, "publishedAt", "updatedAt"]) {
+      if (!metadatas[field]) continue;
+      const meta = { ...metadatas[field] };
+      const label = field === "publishedAt" ? "Stvarni datum objave" : FIELD_LABELS[field];
+      for (const view of ["edit", "list"]) {
+        const current = meta[view];
+        if (!current || !["", field, "Datum galerije", "Status objave", "Editorial date", "Gallery date", "Published at", "Updated at"].includes(current.label || "")) continue;
+        meta[view] = { ...current, label };
+        if (view === "edit" && field === name) meta[view].description = getFieldDescription(field);
+        changed = true;
+      }
+      metadatas[field] = meta;
+    }
+    if (changed) await service.updateConfiguration(model, { ...toStoredConfiguration(configuration), metadatas });
+  }
 }
 
 async function updateArticleCtaLabel(strapi) {

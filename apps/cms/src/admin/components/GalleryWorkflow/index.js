@@ -26,7 +26,8 @@ const labels = {
   altText: "Alt tekst", caption: "Opis fotografije", layout: "Raspored fotografije",
   insertAfterParagraph: "Pozicija posle pasusa", creditType: "Vrsta kredita", authorName: "Autor fotografije",
   sourceName: "Izvor", sourceUrl: "Adresa izvora", license: "Licenca", year: "Godina", copyrightNotice: "Autorska prava",
-  title: "Naslov", slug: "Slug", galleryDate: "Datum galerije", description: "Opis galerije",
+  photoDate: "Datum fotografije", rotation: "Rotacija", shareImageRotation: "Rotacija slike za deljenje",
+  title: "Naslov", slug: "Slug", galleryDate: "Datum događaja", description: "Opis galerije",
 };
 
 function fieldLabel(path) {

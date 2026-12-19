@@ -1,6 +1,8 @@
 import GalleryWorkflow from "./components/GalleryWorkflow";
 import { createGalleryMediaField } from "./components/GalleryMediaField";
 import { galleryLayout } from "./gallery-workflow-utils";
+import PhotoCreditInput from "./components/PhotoCreditInput";
+import { CREDIT_INPUT } from "./photo-editing";
 
 export function installGalleryWorkflow(app) {
   app.registerHook("Admin/CM/pages/EditView/mutate-edit-view-layout", galleryLayout);
@@ -17,4 +19,5 @@ export function registerGalleryMediaField(app) {
   const NativeMedia = app.library?.fields?.fields?.media;
   if (!NativeMedia) throw new Error("Gallery workflow requires the registered native media field.");
   app.addFields({ type: "media", Component: createGalleryMediaField(NativeMedia) });
+  app.addFields({ type: CREDIT_INPUT, Component: PhotoCreditInput });
 }

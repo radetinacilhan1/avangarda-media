@@ -1,5 +1,7 @@
 "use strict";
 
+const { CREDIT_FIELDS, CREDIT_INPUT } = require("./photo-editing");
+
 const GALLERY_UID = "api::gallery.gallery";
 const ARTICLE_UID = "api::article.article";
 const IMAGE_COMPONENT_UID = "shared.article-image-credit";
@@ -46,12 +48,46 @@ function selectArticlePhoto(name, file, data, canEditCover) {
   return updates;
 }
 
+// Only replace the editor for these fields in this form. Strapi still
+// validates and persists the unmodified component attributes.
+function creditLayout(component) {
+  const edit = component.layouts?.edit || [];
+  const fields = new Map(edit.flat().map((field) => [field.name, field]));
+  const rows = [];
+  let inserted = false;
+  for (const row of edit) {
+    const ordinary = row.filter(({ name }) => !["internalName", "adminLabel", "rotation"].includes(name)
+      && !Object.hasOwn(CREDIT_FIELDS, name));
+    if (ordinary.length) rows.push(ordinary);
+    if (inserted || !row.some(({ name }) => Object.hasOwn(CREDIT_FIELDS, name))) continue;
+    inserted = true;
+    for (const group of [["creditType", "showCredit"], ["authorName", "sourceName"], ["sourceUrl", "license"],
+      ["year", "photoDate"], ["copyrightNotice"]]) {
+      const credits = group.flatMap((name) => {
+        const field = fields.get(name);
+        const attribute = component.attributes[name];
+        if ((!field && name !== "photoDate") || !attribute) return [];
+        return [{
+          ...field,
+          name,
+          size: ({ year: 4, photoDate: 8, copyrightNotice: 12 })[name] || 6,
+          metadatas: { ...(field?.metadatas || component.metadatas?.[name]?.edit), label: CREDIT_FIELDS[name] },
+          fieldSchema: { ...attribute, type: CREDIT_INPUT },
+        }];
+      });
+      if (credits.length) rows.push(credits);
+    }
+  }
+  return rows;
+}
+
 function galleryLayout({ layout, ...rest }) {
   if (![GALLERY_UID, ARTICLE_UID].includes(layout?.contentType?.uid) || !layout.components?.[IMAGE_COMPONENT_UID]) return { layout, ...rest };
   const component = layout.components[IMAGE_COMPONENT_UID];
-  const edit = (component.layouts?.edit || [])
-    .map((row) => row.filter((field) => !["internalName", "adminLabel"].includes(field.name)))
-    .filter((row) => row.length);
+  const edit = creditLayout(component);
+  const contentType = layout.contentType;
+  const galleryRows = contentType.uid === GALLERY_UID && contentType.layouts?.edit
+    ?.map((row) => row.filter(({ name }) => name !== "shareImageRotation")).filter((row) => row.length);
   const internalName = {
     name: "internalName",
     size: 12,
@@ -68,6 +104,7 @@ function galleryLayout({ layout, ...rest }) {
     ...rest,
     layout: {
       ...layout,
+      contentType: galleryRows ? { ...contentType, layouts: { ...contentType.layouts, edit: galleryRows } } : contentType,
       components: {
         ...layout.components,
         [IMAGE_COMPONENT_UID]: {

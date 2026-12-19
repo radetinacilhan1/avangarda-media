@@ -8,6 +8,7 @@ const { configureHeadlineAdminLayout } = require("./headline-admin-layout");
 const { installFactCheckWorkflow } = require("./fact-check-workflow");
 const { installEditorialBodyLimit } = require("./editorial-body-limit");
 const { installGalleryValidation } = require("./gallery-validation");
+const { installPhotoValidation } = require("./photo-validation");
 
 const PUBLIC_ACTIONS = [
   "api::about-page.about-page.find",
@@ -437,6 +438,7 @@ module.exports = {
 
   async bootstrap({ strapi }) {
     installGalleryValidation(strapi);
+    installPhotoValidation(strapi);
     installFactCheckWorkflow(strapi);
     installArticleDocumentValidation(strapi);
     installHeadlineSelection(strapi);

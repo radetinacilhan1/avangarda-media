@@ -71,6 +71,29 @@ async function main() {
     const badArticle = await app.entityService.create("api::article.article", { data: { title: "QA unaffected article", slug: "qa-unaffected-article", section: "analysis", content: "Local QA only.", publishedAt: null, bodyImages: [{ image: picture.id, sourceUrl: longUrl, altText: longAlt }] } });
     const article = await app.entityService.findOne("api::article.article", badArticle.id, { populate: ["bodyImages"] });
     check(article.bodyImages[0].sourceUrl === longUrl && article.bodyImages[0].altText === longAlt, "Shared component still works in articles with long freeform metadata");
+    const day = "2024-02-29";
+    const articleRoute = `/content-manager/collection-types/api::article.article/${article.id}`;
+    const edited = await request(articleRoute, "PUT", {
+      cover: picture.id, coverMeta: { rotation: 90, photoDate: "2025-10" },
+      bodyImages: [{ id: article.bodyImages[0].id, image: picture.id, rotation: 270, photoDate: day, year: 2062 }],
+      imageCredits: [{ image: picture.id, year: 1999 }], editorialDate: "2099-10-25",
+    });
+    check(edited.status === 200 && !edited.data.publishedAt, "A future reader date does not schedule or publish a draft");
+    const reopened = (await request(articleRoute)).data;
+    check(reopened.coverMeta.rotation === 90 && reopened.coverMeta.year === 2025 && reopened.coverMeta.photoDate === "2025-10", "Cover keeps a month without inventing a day");
+    check(reopened.bodyImages[0].rotation === 270 && reopened.bodyImages[0].photoDate === day && reopened.bodyImages[0].year === 2024, "Full date synchronizes the year and preserves a different rotation for the same file");
+    check(reopened.imageCredits[0].year === 1999 && !reopened.imageCredits[0].photoDate && !reopened.imageCredits[0].rotation, "Year-only credit and default angle preserved");
+    check(reopened.bodyImages[0].altText === longAlt && reopened.bodyImages[0].sourceUrl === longUrl, "Existing image metadata survived Save");
+    const published = await request(articleRoute + "/actions/publish", "POST", {});
+    check(published.status === 200 && published.data.publishedAt && published.data.publishedAt.slice(0, 4) !== "2099", "Publish records the real timestamp");
+    const live = (await request(articleRoute)).data;
+    check(live.editorialDate === "2099-10-25" && live.coverMeta.rotation === 90 && live.bodyImages[0].rotation === 270, "Reopen after Publish preserves the reader date and rotations");
+    const before = await snapshot();
+    for (const invalidRow of [{ rotation: 45 }, { photoDate: "2025-02-29" }, { photoDate: "2026-13" }]) {
+      const failedWrite = await request(route, "PUT", { images: [{ id: before.images[0].id, image: picture.id, ...invalidRow }] });
+      check(failedWrite.status === 400, "Invalid angle or calendar date rejected before writes");
+    }
+    check(JSON.stringify(await snapshot()) === JSON.stringify(before), "Unrelated gallery unaffected by article publication or rejected writes");
     const results = { ok: true, checks, runtime, database: "fresh isolated SQLite", productionWrites: 0, cloudinaryOperations: 0, tested: ["native authenticated CM400 aggregate errors", "preflight before mutation", "server500 after actual child writes", "transaction rollback", "long metadata preservation", "optional empty draft rows", "media identity reuse", "article shared component"] };
     fs.writeFileSync(path.join(runtime, "gallery-validation-results.json"), JSON.stringify(results, null, 2));
     console.log(JSON.stringify(results));
