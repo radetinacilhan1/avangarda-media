@@ -504,6 +504,7 @@ export interface ApiArticleArticle extends Schema.CollectionType {
     content_tr: Attribute.RichText;
     cover: Attribute.Media<'images'> & Attribute.Required;
     coverMeta: Attribute.Component<'shared.article-image-credit'>;
+    editorialDate: Attribute.Date;
     createdAt: Attribute.DateTime;
     createdBy: Attribute.Relation<
       'api::article.article',
@@ -1094,6 +1095,7 @@ export interface ApiGalleryGallery extends Schema.CollectionType {
     >;
     seo: Attribute.Component<'shared.seo-meta'>;
     shareImage: Attribute.Media<'images'>;
+    shareImageRotation: Attribute.Integer & Attribute.SetMinMax<{ min: 0; max: 270 }>;
     slug: Attribute.UID<'api::gallery.gallery', 'title'> & Attribute.Required;
     tags: Attribute.Relation<
       'api::gallery.gallery',

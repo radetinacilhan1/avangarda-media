@@ -130,6 +130,11 @@
       "multiple": false,
       "allowedTypes": ["images"]
     },
+    "shareImageRotation": {
+      "type": "integer",
+      "min": 0,
+      "max": 270
+    },
     "isFeatured": {
       "type": "boolean",
       "default": false

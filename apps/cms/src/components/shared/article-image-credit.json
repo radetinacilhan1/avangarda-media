@@ -38,6 +38,11 @@
     "matchUrl": {
       "type": "text"
     },
+    "rotation": {
+      "type": "integer",
+      "min": 0,
+      "max": 270
+    },
     "altText": {
       "type": "text"
     },
@@ -122,6 +127,10 @@
     },
     "year": {
       "type": "integer"
+    },
+    "photoDate": {
+      "type": "string",
+      "maxLength": 10
     },
     "license": {
       "type": "text"

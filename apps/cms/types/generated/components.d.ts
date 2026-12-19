@@ -199,6 +199,8 @@ export interface SharedArticleImageCredit extends Schema.Component {
     sourceUrl: Attribute.Text;
     watermark: Attribute.Boolean & Attribute.DefaultTo<false>;
     year: Attribute.Integer;
+    photoDate: Attribute.String & Attribute.SetMinMaxLength<{ maxLength: 10 }>;
+    rotation: Attribute.Integer & Attribute.SetMinMax<{ min: 0; max: 270 }>;
   };
 }
 
