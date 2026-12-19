@@ -1,5 +1,7 @@
 "use client";
 
+import { EditorialPhoto } from "@/components/editorial-photo";
+
 import { useEffect, useRef, useState } from "react";
 import type { HomepageGalleryPreview } from "@/lib/galleries";
 import { withLang, type Lang } from "@/lib/i18n";
@@ -72,7 +74,7 @@ export function DesktopGalleryPreview({ galleries, lang }: { galleries: Homepage
       {items.length > 1 && !reduced ? <button type="button" className={styles.pause} onClick={() => setPaused(value => !value)} aria-label={paused ? labels.resume : labels.pause} aria-pressed={paused}><span aria-hidden="true">{paused ? "▶" : "Ⅱ"}</span></button> : null}
     </header>
     <a className={styles.photograph} href={withLang(`/galerije/${selected.slug}`, lang)} aria-label={`${labels.open}: ${selected.title}`}>
-      <img key={selected.id} src={selected.imageUrl} alt={selected.title} loading="lazy" decoding="async" width="640" height="480" />
+      <EditorialPhoto key={selected.id} photo={selected.photo} className={styles.photo} src={selected.imageUrl} alt={selected.title} loading="lazy" decoding="async" width="640" height="480" />
     </a>
     <div className={styles.captions} aria-live={playing ? "off" : "polite"} aria-atomic="true">
       {items.map((item, itemIndex) => <div key={item.id} className={styles.caption} data-active={itemIndex === index} aria-hidden={itemIndex !== index}>

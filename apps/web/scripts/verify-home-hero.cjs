@@ -40,9 +40,10 @@ function mount(dir = "ltr") {
       }
     }
   };
-  const jsx = (type, props) => ({ type, props });
+  const { jsx } = require("./photo-fixture.cjs");
   class IntersectionObserver { constructor(fn) { intersection = fn; } observe() {} disconnect() {} }
   const imported = name => name === "react" ? react : name === "react/jsx-runtime" ? { jsx, jsxs: jsx }
+    : name === "@/components/editorial-photo" ? require("./photo-fixture.cjs")
     : name.endsWith(".css") ? { default: new Proxy({}, { get: (_target, key) => key }) }
     : name.endsWith("article-facts") ? { ArticleFacts: "ArticleFacts" }
     : name.endsWith("chevron-icon") ? { ChevronIcon: "ChevronIcon" }
@@ -57,7 +58,7 @@ function mount(dir = "ltr") {
       volumeUp: "Volume up", volumeDown: "Volume down", mute: "Mute", unmute: "Unmute", audioControls: "Audio", storyTabs: "Headline stories" },
     slides: [34, 9, 28, 25, 19].map((id, i) => ({ id, href: `/article/${id}`, title: `Full unchanged story ${id}`,
       subtitle: `Original subtitle ${id}`, imageUrl: `/photo/${id}.jpg`, sectionLabel: "Analyses", styleLabel: "Analysis",
-      publishedLabel: "October 9, 2026", focusLabel: "Complete editorial focus", badges: i === 0 ? [{ key: "breaking", label: "Breaking" }] : [] }))
+      dateLabel: "October 9, 2026", dateTime: "2026-10-09", focusLabel: "Complete editorial focus", badges: i === 0 ? [{ key: "breaking", label: "Breaking" }] : [] }))
   };
   function flush() {
     let passes = 0;

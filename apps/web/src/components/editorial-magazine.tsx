@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Lang } from "@/lib/i18n";
+import { EditorialPhoto } from "@/components/editorial-photo";
+import type { PhotoPlacement } from "@/lib/photo-orientation";
 import { withLang } from "@/lib/i18n";
 import styles from "./editorial-magazine.module.css";
 
-export type MagazineStory = { id: number; title: string; imageUrl: string };
+export type MagazineStory = { id: number; title: string; imageUrl: string; photo?: PhotoPlacement };
 
 const copy: Record<Lang, { magazine: string; pause: string; resume: string; stories: string }> = {
   sr: { magazine: "Magazin", pause: "Pauziraj animaciju magazina", resume: "Nastavi animaciju magazina", stories: "Istraži priče" },
@@ -74,7 +76,7 @@ export function EditorialMagazine({ stories, lang }: { stories: MagazineStory[];
         <div className={styles.front}>
           <span className={styles.masthead}>Avangarda</span>
           <span className={styles.issue}>{String(index + 1).padStart(2, "0")} / HUMAN RIGHTS</span>
-          <img src={story.imageUrl} alt="" loading="lazy" decoding="async" />
+          <EditorialPhoto photo={story.photo} className={styles.photo} src={story.imageUrl} alt="" loading="lazy" decoding="async" />
           <strong className={styles.headline} dir={lang === "ar" ? "rtl" : "ltr"}>{story.title}</strong>
           <span className={styles.folio}>RAW AND REAL · {String(index + 1).padStart(2, "0")}</span>
         </div>

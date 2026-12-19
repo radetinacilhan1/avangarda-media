@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { EditorialPhoto } from "@/components/editorial-photo";
+import type { PhotoPlacement } from "@/lib/photo-orientation";
 import { notFound } from "next/navigation";
 
 import { PortfolioIcon, type PortfolioIconName } from "@/components/portfolio-icon";
@@ -14,7 +16,7 @@ import {
   type PortfolioTimelineItem,
   type TeamMember,
 } from "@/lib/about";
-import { getAuthorLabel } from "@/lib/content";
+import { articleDisplayDate, getAuthorLabel } from "@/lib/content";
 import { fetchDocumentaryArchive, getDocumentaryUiCopy, type DocumentaryItem } from "@/lib/documentaries";
 import { getDictionary, getSectionLabel, resolveLang, withLang, withLangPrefix, type Lang } from "@/lib/i18n";
 import { getPeopleShareImage } from "@/lib/people-share-image";
@@ -34,8 +36,10 @@ type PortfolioArticleCard = {
   slug: string;
   section?: string;
   publishedAt?: string;
+  editorialDate?: string;
   authors?: unknown;
   coverUrl?: string;
+  photo?: PhotoPlacement;
   coverAlt?: string;
 };
 
@@ -351,8 +355,10 @@ function buildPortfolioArticles(member: TeamMember): PortfolioArticleCard[] {
       slug: article.slug,
       section: article.section,
       publishedAt: article.publishedAt,
+      editorialDate: article.editorialDate,
       authors: article.authors,
       coverUrl: article.coverUrl,
+      photo: article.photo,
       coverAlt: article.coverAlt,
     }))
   );
@@ -484,7 +490,7 @@ export default async function PersonPortfolioPage({ params, searchParams }: {
     ], [
     ...member.projects.map((item, index) => ({ id: `project-${index}`, title: item.title, kind: copy.projects, href: item.url ? getExternalHref(item.url) : "#projects", description: item.description || item.subtitle, external: Boolean(item.url) })),
     ], [
-    ...articleCards.slice(0, 4).map((item) => ({ id: `article-${item.id}`, title: item.title, kind: copy.articles, href: withLang(`/a/${item.slug}`, lang), image: item.coverUrl, imageAlt: item.coverAlt, description: item.subtitle })),
+    ...articleCards.slice(0, 4).map((item) => ({ id: `article-${item.id}`, title: item.title, kind: copy.articles, href: withLang(`/a/${item.slug}`, lang), image: item.coverUrl, imageAlt: item.coverAlt, photo: item.photo, description: item.subtitle })),
     ],
   ];
   const selection = Array.from({ length: Math.max(...selectionSources.map(group => group.length)) }, (_, index) => selectionSources.flatMap(group => group[index] ? [group[index]] : [])).flat();
@@ -540,8 +546,8 @@ export default async function PersonPortfolioPage({ params, searchParams }: {
         {articleCards.length ? <section id="articles" className={styles.section} data-paper-reveal>
           {heading(copy.articles)}
           <div className={styles.articleList}>{articleCards.map((article,index) => <a key={article.id} href={withLang(`/a/${article.slug}`,lang)} className={styles.articleRow}>
-            {article.coverUrl ? <img className={styles.articleImage} src={article.coverUrl} alt={article.coverAlt || ""} loading="lazy" decoding="async" /> : null}
-            <div><div className={styles.articleMeta}><span>{String(index+1).padStart(2,"0")}</span>{article.section ? <span>{getSectionLabel(article.section,lang)}</span> : null}{article.publishedAt ? <time dateTime={article.publishedAt}>{formatDisplayDate(article.publishedAt,lang)}</time> : null}{getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}</div>
+            {article.coverUrl ? <EditorialPhoto photo={article.photo} className={styles.articleImage} src={article.coverUrl} alt={article.coverAlt || ""} loading="lazy" decoding="async" /> : null}
+            <div><div className={styles.articleMeta}><span>{String(index+1).padStart(2,"0")}</span>{article.section ? <span>{getSectionLabel(article.section,lang)}</span> : null}{article.publishedAt ? <time dateTime={articleDisplayDate(article)}>{formatDisplayDate(articleDisplayDate(article),lang)}</time> : null}{getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}</div>
               <h3 className={styles.articleTitle}>{article.title}</h3>{article.subtitle ? <p className={styles.articleSubtitle}>{article.subtitle}</p> : null}<span className={styles.entryLink}>{copy.readMore} <span aria-hidden="true">↗</span></span>
             </div>
           </a>)}</div>

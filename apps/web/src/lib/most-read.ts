@@ -15,6 +15,7 @@ export function rankMostReadArticles<T extends RankedArticle>(articles: T[], lim
 export function mostReadQuery(lang: Lang) {
   const fields = ["slug", "title", "publishedAt", "viewCount", ...(lang === "sr" ? [] : [`title_${lang}`])];
   return "/api/articles?filters[publishedAt][$notNull]=true&" + fields.map((field, i) => `fields[${i}]=${field}`).join("&")
-    + "&populate[cover][fields][0]=url&populate[cover][fields][1]=formats"
+    + "&populate[cover][fields][0]=url&populate[cover][fields][1]=formats&populate[cover][fields][2]=width&populate[cover][fields][3]=height"
+    + "&populate[coverMeta][fields][0]=rotation"
     + "&sort[0]=viewCount:desc&sort[1]=publishedAt:desc&sort[2]=id:desc&limit=5&pagination[pageSize]=5";
 }

@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const ts = require("typescript");
+const { load, jsx } = require("../scripts/photo-fixture.cjs");
 const source = path.resolve(__dirname, "../src");
 const langs = ["sr", "en", "tr", "fr", "de", "es", "el", "ar"];
 const compile = (input) => ts.transpileModule(input, { compilerOptions: {
@@ -20,6 +21,7 @@ const mappingModule = { exports: {} };
 const mediaRequests = [];
 vm.runInNewContext(compile(`${mappingNode.getText(pageAst)}\nexports.buildSignalItems = buildSignalItems;`), {
   module: mappingModule, exports: mappingModule.exports,
+  coverPlacement: load("@/lib/photo-orientation").coverPlacement,
   compareEditorialArticles: (a, b) => b.priority - a.priority,
   getEditorialBadges: (article, lang) => article.tone ? [{ key: article.tone, label: `${lang}:${article.tone}` }] : [],
   getSectionLabel: (section, lang) => `${lang}:${section}`,
@@ -41,7 +43,7 @@ function componentHarness() {
     module, exports: module.exports, Set,
     require: (name) => name === "react" ? react : name.endsWith(".module.css")
       ? { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) }
-      : require(name),
+      : name === "react/jsx-runtime" ? { jsx, jsxs: jsx } : load(name),
     fetch: () => { throw new Error("Rendering thumbnails must never issue a CMS request"); },
   }, { filename: "components/live-signal-strip.tsx" });
   return (props) => { cursor = 0; return module.exports.LiveSignalStrip(props); };

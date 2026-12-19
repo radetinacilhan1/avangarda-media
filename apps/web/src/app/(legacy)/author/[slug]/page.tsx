@@ -6,7 +6,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { NewspaperSheet, ProfileMasthead } from "@/components/profile-newspaper";
 import styles from "@/components/profile-newspaper.module.css";
 import { getPeopleChrome } from "@/lib/about";
-import { getAuthorLabel, localizeArticle, localizeAuthor } from "@/lib/content";
+import { articleDisplayDate, getAuthorLabel, localizeArticle, localizeAuthor } from "@/lib/content";
 import { fetchPublishedArticles } from "@/lib/editorial";
 import { getFallbackAuthorBySlug } from "@/lib/fallback-content";
 import { getDictionary, getSectionLabel, resolveLang, withLang, withLangPrefix } from "@/lib/i18n";
@@ -53,6 +53,7 @@ type Article = {
   slug: string;
   section: string;
   publishedAt: string;
+  editorialDate?: string;
   authors?: unknown;
 };
 
@@ -153,7 +154,7 @@ export default async function AuthorPage({
                     <div>
                       <div className={styles.articleRowMeta}>
                         <span>{getSectionLabel(article.section, lang)}</span>
-                        <span>{formatDisplayDate(article.publishedAt, lang)}</span>
+                        <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span>
                         {getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}
                       </div>
                       <h3 className={styles.articleRowTitle}>{article.title}</h3>

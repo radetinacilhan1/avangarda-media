@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
-import { getAuthorLabel, localizeArticle, localizeTopic } from "@/lib/content";
+import { articleDisplayDate, getAuthorLabel, localizeArticle, localizeTopic } from "@/lib/content";
 import { fetchPublishedArticles } from "@/lib/editorial";
 import { getFallbackTopicBySlug } from "@/lib/fallback-content";
 import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18n";
@@ -35,6 +35,7 @@ type Article = {
   slug: string;
   section: string;
   publishedAt: string;
+  editorialDate?: string;
   authors?: unknown;
   topics?: unknown;
 };
@@ -155,7 +156,7 @@ export default async function TopicPage({
                 <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="panel article-card">
                   <div>
                     <div className="article-card__meta">
-                      <span>{formatDisplayDate(article.publishedAt, lang)}</span>
+                      <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span>
                       <span>{getSectionLabel(article.section, lang)}</span>
                       {getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}
                     </div>

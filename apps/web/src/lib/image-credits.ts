@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/i18n";
+import { photoRotation } from "@/lib/photo-orientation";
 import { getStrapiMediaUrl, unwrapStrapiSingle } from "@/lib/strapi";
 
 const localizedSuffix: Record<Exclude<Lang, "sr">, string> = {
@@ -142,6 +143,8 @@ export type ResolvedImageCredit = {
   mediaCaption?: string;
   mediaWidth?: number;
   mediaHeight?: number;
+  rotation?: number;
+  photoDate?: string;
   creditType: ImageCreditType;
   authorName?: string;
   sourceName?: string;
@@ -319,6 +322,8 @@ function normalizeImageCreditEntry(record: LocalizedRecord, lang: Lang): Resolve
     mediaCaption: asText(image?.caption) || undefined,
     mediaWidth: typeof image?.width === "number" ? image.width : undefined,
     mediaHeight: typeof image?.height === "number" ? image.height : undefined,
+    rotation: photoRotation(record.rotation),
+    photoDate: asText(record.photoDate) || undefined,
     creditType: normalizeCreditType(record.creditType),
     authorName: asText(record.authorName) || undefined,
     sourceName: asText(record.sourceName) || undefined,
@@ -352,7 +357,19 @@ export function normalizeImageCredits(value: unknown, lang: Lang) {
 
 export function resolveCoverImageCredit(value: unknown, lang: Lang) {
   if (!value || typeof value !== "object") return null;
-  return normalizeImageCreditEntry(value as LocalizedRecord, lang);
+  const record = value as LocalizedRecord;
+  const credit = normalizeImageCreditEntry(record, lang);
+  // Rotating (or resetting) a legacy cover creates a component with defaults.
+  // It carries the angle only. Keep matching the original credit by media URL.
+  if (record.rotation != null && !credit.mediaId && !credit.imageUrl &&
+      (!record.creditType || record.creditType === "avangarda") &&
+      credit.showCredit && !credit.downloadable && !credit.watermark &&
+      !credit.authorName && !credit.sourceName && !credit.sourceUrl &&
+      !credit.year && !credit.photoDate && !credit.license && !credit.copyrightNotice &&
+      !Object.keys(record).some(key => /^(altText|caption)(_|$)/.test(key) && asText(record[key]))) {
+    return null;
+  }
+  return credit;
 }
 
 export function findImageCreditMatch(src: string | undefined, credits: ResolvedImageCredit[]) {
@@ -406,6 +423,27 @@ function joinSuffixParts(parts: Array<string | undefined>) {
   return parts.map((part) => asText(part)).filter(Boolean).join(", ");
 }
 
+const photoDateFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** Keep partial dates partial. UTC avoids shifting the event in the reader's zone. */
+export function formatPhotoDate({ photoDate, year }: Pick<ResolvedImageCredit, "photoDate" | "year">, lang: Lang) {
+  if (!photoDate || !/^\d{4}-\d{2}(?:-\d{2})?$/.test(photoDate)) return year;
+  const hasDay = photoDate.length === 10;
+  const date = new Date(photoDate);
+  if (!Number.isFinite(date.getTime()) || !date.toISOString().startsWith(photoDate)) return year;
+
+  const key = `${lang}-${hasDay}`;
+  let format = photoDateFormats.get(key);
+  if (!format) {
+    const locale = lang === "sr" ? "sr-Latn-RS" : lang === "en" ? "en-GB" : lang;
+    format = new Intl.DateTimeFormat(locale, {
+      timeZone: "UTC", year: "numeric", month: "long", day: hasDay ? "numeric" : undefined,
+    });
+    photoDateFormats.set(key, format);
+  }
+  return format.format(date);
+}
+
 export function getImageCreditDisplay(credit: ResolvedImageCredit | null | undefined, lang: Lang): ImageCreditDisplay | null {
   if (credit?.showCredit === false) {
     return null;
@@ -414,10 +452,10 @@ export function getImageCreditDisplay(credit: ResolvedImageCredit | null | undef
   const meta = credit || createFallbackImageCredit(lang);
   const copy = creditCopyByLang[lang];
   const brand = copy.brand;
-  const year = meta.year;
+  const photoDate = formatPhotoDate(meta, lang);
   const license = meta.license;
   const copyrightNotice = meta.copyrightNotice;
-  const commonSuffix = joinSuffixParts([year, license, copyrightNotice]);
+  const commonSuffix = joinSuffixParts([photoDate, license, copyrightNotice]);
   const readableSourceLink = getReadableSourceLabel(meta.sourceUrl);
 
   let prefix: string = copy.photo;
@@ -455,7 +493,7 @@ export function getImageCreditDisplay(credit: ResolvedImageCredit | null | undef
     case "generated":
       prefix = copy.illustration;
       mainText = meta.authorName ? `${meta.authorName} / ${brand}` : brand;
-      suffixText = joinSuffixParts([copy.generatedNote, year, license, copyrightNotice]);
+      suffixText = joinSuffixParts([copy.generatedNote, photoDate, license, copyrightNotice]);
       break;
     case "unknown":
     default:

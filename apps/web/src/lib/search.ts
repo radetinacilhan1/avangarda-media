@@ -28,6 +28,7 @@ export type SearchHit = {
   contextLabel?: string;
   section?: string;
   publishedAt?: string;
+  editorialDate?: string;
   authors?: string[];
 };
 
@@ -189,6 +190,7 @@ function buildArticleHits(lang: Lang, articles: Awaited<ReturnType<typeof fetchP
     contextLabel: article.section ? getSectionLabel(article.section, lang) : undefined,
     section: article.section,
     publishedAt: article.publishedAt,
+    editorialDate: article.editorialDate,
     authors: getAuthorNames(article.authors),
   }));
 }

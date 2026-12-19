@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/i18n";
+import type { PhotoPlacement } from "@/lib/photo-orientation";
 import { normalizeSectionSlug } from "@/lib/sections";
 
 export const ARCHIVE_FACETS = ["section", "topic", "author", "year", "style", "location"] as const;
@@ -7,7 +8,7 @@ export type ArchiveFacet = (typeof ARCHIVE_FACETS)[number];
 export type ArchiveFilters = Record<ArchiveFacet | "q", string> & { sort: "newest" | "oldest" };
 export type ArchiveState = ArchiveFilters & { page: number };
 export type ArchiveOption = { value: string; label: string; count: number };
-export type ArchiveCard = { id: string; href: string; title: string; excerpt: string; imageUrl: string; section: string; date: string; author: string; chips: string[] };
+export type ArchiveCard = { id: string; href: string; title: string; excerpt: string; imageUrl: string; photo?: PhotoPlacement; section: string; date: string; author: string; chips: string[] };
 export type ArchiveResult = {
   filters: ArchiveFilters; facets: Record<ArchiveFacet, ArchiveOption[]>;
   items: ArchiveCard[]; featured: ArchiveCard[];

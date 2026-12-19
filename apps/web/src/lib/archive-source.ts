@@ -9,7 +9,7 @@ type ArchiveResponse = { data?: unknown; meta?: { pagination?: { total?: number 
 /** The archive has its own projection. Article pages and homepage queries stay unchanged. */
 export function archiveSourceQuery(lang: Lang, start: number, includeContent = false) {
   const params = new URLSearchParams();
-  const fields = ["title", "subtitle", "focus", "slug", "section", "style", "year", "publishedAt"];
+  const fields = ["title", "subtitle", "focus", "slug", "section", "style", "year", "publishedAt", "editorialDate"];
   if (includeContent) fields.push("content");
   if (lang !== "sr") for (const field of ["title", "subtitle", "focus", ...(includeContent ? ["content"] : [])]) fields.push(`${field}_${lang}`);
   fields.forEach((field, index) => params.set(`fields[${index}]`, field));
@@ -17,7 +17,8 @@ export function archiveSourceQuery(lang: Lang, start: number, includeContent = f
     const names = ["name", "slug", ...(lang !== "sr" && relation !== "authors" ? [`name_${lang}`] : [])];
     names.forEach((field, index) => params.set(`populate[${relation}][fields][${index}]`, field));
   }
-  ["url", "formats"].forEach((field, index) => params.set(`populate[cover][fields][${index}]`, field));
+  ["url", "formats", "width", "height"].forEach((field, index) => params.set(`populate[cover][fields][${index}]`, field));
+  params.set("populate[coverMeta][fields][0]", "rotation");
   params.set("filters[publishedAt][$notNull]", "true");
   params.set("sort[0]", "id:asc");
   // The public controller calls entityService.findMany and ignores REST's

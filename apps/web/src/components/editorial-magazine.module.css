@@ -24,7 +24,7 @@
 .back { transform: rotateY(180deg); padding: 14px 11px; color: var(--print-muted); font-size: .56rem; line-height: 1.5; }
 .masthead { font: 700 clamp(16px, 1.55vw, 25px)/1 Georgia, "Times New Roman", serif; letter-spacing: -1.1px; padding-bottom: 5px; border-bottom: 2px solid var(--accent); }
 .issue { font: 700 .41rem/1.4 "Segoe UI", sans-serif; margin: 4px 0 8px; color: var(--print-muted); letter-spacing: .04em; }
-.front img { width: 100%; height: 46%; object-fit: cover; display: block; filter: saturate(.85); border-radius: 1px; }
+.front .photo { width: 100%; height: 46%; object-fit: cover; display: block; filter: saturate(.85); border-radius: 1px; }
 .headline { font: 800 clamp(10px, .9vw, 14px)/1.18 "Arial Black", "Segoe UI", sans-serif; margin: 10px 0 5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .folio { font-size: .39rem; color: var(--print-muted); margin-top: auto; padding-top: 7px; border-top: 1px solid var(--paper-edge); }
 .rules { margin-top: 20px; height: 34px; background: repeating-linear-gradient(to bottom, var(--paper-edge) 0 1px, transparent 1px 8px); opacity: .65; }

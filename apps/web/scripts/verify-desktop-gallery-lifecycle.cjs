@@ -80,8 +80,9 @@ function mount({ wide = false, reduced = false, lang = "en", galleries = supplie
       }
     }
   };
-  const jsx = (type, props) => ({ type, props });
+  const { jsx } = require("./photo-fixture.cjs");
   const imported = name => name === "react" ? react : name === "react/jsx-runtime" ? { jsx, jsxs: jsx }
+    : name === "@/components/editorial-photo" ? require("./photo-fixture.cjs")
     : name === "@/lib/i18n" ? { withLang: (href, language) => `/${language}${href}` }
     : name.endsWith(".css") ? { default: new Proxy({}, { get: (_, property) => property }) }
     : (() => { throw new Error(`Unexpected runtime import: ${name}`); })();
@@ -257,7 +258,7 @@ async function queryChecks() {
   const unused = new Proxy({}, { get: (_, property) => () => { throw new Error(`Preview query must not use unrelated normalization: ${String(property)}`); } });
   const module = { exports: {} };
   new Function("require", "module", "exports", "URLSearchParams", compile("lib/galleries.ts"))(
-    name => name === "@/lib/strapi" ? strapi : name === "@/lib/content" || name === "@/lib/image-credits" ? unused : (() => { throw new Error(`Unexpected query import: ${name}`); })(),
+    name => name === "@/lib/strapi" ? strapi : name === "@/lib/content" || name === "@/lib/image-credits" ? unused : require("./photo-fixture.cjs").load(name),
     module, module.exports, URLSearchParams);
   const fetchPreviews = module.exports.fetchHomepageGalleryPreviews;
   const media = name => ({ data: { id: 99, attributes: { url: `/${name}-original.jpg`, formats: { medium: { url: `/${name}-medium.jpg` }, small: { url: `/${name}-small.jpg` } } } } });
@@ -271,16 +272,20 @@ async function queryChecks() {
     assert.deepEqual(Array.from(previews, preview => preview.id), [1, 2, 3]);
     assert.deepEqual(Array.from(previews, preview => preview.imageUrl), ["https://cms.example.test/photo-1-medium.jpg", "https://cms.example.test/share-medium.jpg", "https://cms.example.test/small-only.jpg"]);
     assert.equal(previews[0].title, lang === "sr" ? "Base 1" : `${localizedTitles[lang]} 1`);
-    assert(previews.every(preview => Object.keys(preview).sort().join() === "id,imageUrl,slug,title"), "Only overview props reach the client component");
+    assert(previews.every(preview => Object.keys(preview).sort().join() === "id,imageUrl,photo,slug,title"), "Only overview props reach the client component");
+    assert(previews.every(preview => Object.keys(preview.photo).sort().join() === "height,rotation,width"));
     const query = new URL(calls[0], "https://cms.example.test").searchParams;
     const fields = Array.from(query).filter(([key]) => /^fields\[/.test(key)).map(([, value]) => value).sort();
-    assert.deepEqual(fields, ["publishedAt", "slug", "title", ...(lang === "sr" ? [] : [`title_${lang}`])].sort(), "Projection uses base plus requested title, never every translation");
+    assert.deepEqual(fields, ["publishedAt", "shareImageRotation", "slug", "title", ...(lang === "sr" ? [] : [`title_${lang}`])].sort(), "Projection uses base plus requested title, never every translation");
+    assert.equal(query.get("populate[images][fields][1]"), "rotation");
     assert.equal(query.get("filters[publishedAt][$notNull]"), "true");
     assert.equal(query.get("limit"), "100"); assert.equal(query.get("start"), "0");
     assert.equal(Array.from(query).some(([key]) => key.startsWith("pagination[")), false, "The actual custom entityService controller consumes flat start/limit");
     assert.equal(query.get("sort[0]"), "order:asc"); assert.equal(query.get("sort[1]"), "galleryDate:desc"); assert.equal(query.get("sort[2]"), "id:asc");
     assert(!Array.from(query).some(([key, value]) => value === "*" || /description|caption|body|content|relatedArticles|authors|locations|topics|seo/i.test(key + value)), "No full articles, metadata collections, captions or gallery bodies are requested");
   }
+  response = { data: [record(1, { images: [{ rotation: 90, image: media("first") }] }), record(2, { images: [], shareImageRotation: 270, shareImage: media("other") })], meta: {} };
+  assert.deepEqual((await fetchPreviews("sr")).map(item => item.photo.rotation), [90, 270]);
   response = { data: [record(1, { title_en: "" })], meta: {} };
   assert.equal((await fetchPreviews("en"))[0].title, "Base 1", "Blank translation keeps the existing base-title fallback");
   calls.length = 0; response = { data: [], meta: {} };

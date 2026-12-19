@@ -15,10 +15,10 @@
 .frame { min-width: 0; display: block; padding: 0; border: none; background: transparent; color: var(--contrast); cursor: pointer; transform: rotate(calc(-3deg + var(--frame-index) * 3deg)); }
 .frame:nth-child(2) { transform: translateY(9px); }
 .photograph { display: block; position: relative; aspect-ratio: .72; padding: 5px; border: 1px solid var(--line); background: var(--surface-elevated); box-shadow: 0 8px 16px #0002; transition: border-color 700ms ease, box-shadow 700ms ease; animation: frame-drift 18s ease-in-out infinite alternate; animation-delay: calc(var(--frame-index) * -6s); animation-play-state: paused; }
-.photograph img { display: block; width: 100%; height: 100%; object-fit: cover; filter: saturate(.6); transition: filter 800ms ease; }
+.photograph .photo { display: block; width: 100%; height: 100%; object-fit: cover; filter: saturate(.6); transition: filter 800ms ease; }
 .number { position: absolute; inset-inline-start: 8px; inset-block-end: 8px; min-width: 24px; padding: 4px; background: #171717d9; color: #fff7e6; font-size: .63rem; font-weight: 800; line-height: 1; border-radius: 3px; }
 .frame[data-active="true"] .photograph { border-color: var(--accent); box-shadow: 0 8px 20px #0003, 0 0 0 1px var(--accent); }
-.frame[data-active="true"] img { filter: saturate(1); }
+.frame[data-active="true"] .photo { filter: saturate(1); }
 .frames[data-playing="true"] .photograph { animation-play-state: running; }
 .captions { display: grid; min-width: 0; border-top: 1px solid var(--line); padding-top: 16px; }
 .caption { display: flex; flex-direction: column; gap: 15px; grid-area: 1 / 1; min-width: 0; visibility: hidden; }
@@ -35,4 +35,4 @@
 @keyframes frame-drift { from { transform: translateY(-2px); } to { transform: translateY(2px); } }
 @media (min-width: 1600px) { .contactSheet { padding-inline: 12px; gap: 14px; } .photograph { aspect-ratio: .9; } }
 @media (max-width: 1100px) { .frames { display: none; } }
-@media (prefers-reduced-motion: reduce) { .photograph { animation: none; transition: none; } .photograph img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .photograph { animation: none; transition: none; } .photograph .photo { transition: none; } }

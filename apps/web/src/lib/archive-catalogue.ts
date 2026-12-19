@@ -1,4 +1,5 @@
-import { localizeTopic } from "@/lib/content";
+import { articleDisplayDate, localizeTopic } from "@/lib/content";
+import { coverPlacement } from "@/lib/photo-orientation";
 import { localizeArticleStyle } from "@/lib/article-style";
 import { getArticleYear, type PublishedArticle } from "@/lib/editorial";
 import { getSectionLabel, type Lang } from "@/lib/i18n";
@@ -25,7 +26,8 @@ function toCard(article: PublishedArticle, lang: Lang): ArchiveCard {
   return {
     id: String(article.id), href: `/${lang}/a/${encodeURIComponent(article.slug)}`, title: article.title,
     excerpt: article.subtitle || article.focus || "", imageUrl: rawUrl ? getStrapiMediaUrl(rawUrl) : "",
-    section: getSectionLabel(article.section || "", lang), date: formatDisplayDate(article.publishedAt, lang),
+    photo: coverPlacement(article),
+    section: getSectionLabel(article.section || "", lang), date: formatDisplayDate(articleDisplayDate(article), lang),
     author: relations(article, "authors", lang).map((author) => author.label).join(", "),
     chips: [topics[0]?.label, localizeArticleStyle(article.style, lang), locations[0]?.label].filter(Boolean).slice(0, 3) as string[],
   };

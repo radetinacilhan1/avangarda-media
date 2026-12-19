@@ -1,4 +1,4 @@
-import { localizeTopic } from "@/lib/content";
+import { articleDisplayDate, localizeTopic } from "@/lib/content";
 import type { DocumentaryItem } from "@/lib/documentaries";
 import type { PublishedArticle } from "@/lib/editorial";
 import type { StoryMapGalleryItem } from "@/lib/galleries";
@@ -679,6 +679,7 @@ function formatDate(value: string | undefined, lang: Lang) {
   if (Number.isNaN(date.getTime())) return "";
 
   return new Intl.DateTimeFormat(lang === "sr" ? "sr-Latn-RS" : lang, {
+    timeZone: /^\d{4}-\d{2}-\d{2}$/.test(value) ? "UTC" : undefined,
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -1051,7 +1052,7 @@ export function buildStoryMapData({
         href: withLang(`/a/${article.slug}`, lang),
         sectionKey: article.section || "",
         sectionLabel: getSectionLabel(article.section, lang),
-        date: formatDate(article.publishedAt, lang),
+        date: formatDate(articleDisplayDate(article), lang),
         publishedAt: article.publishedAt,
         author: authors.map((author) => author.name).join(", "),
         authors,

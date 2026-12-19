@@ -5,7 +5,7 @@
 .gallery button:hover { border-color: var(--accent); background: var(--accent-soft); }
 .gallery a:focus-visible, .gallery button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .photograph { display: block; aspect-ratio: 4 / 3; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-elevated); }
-.photograph img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
+.photograph .photo { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
 .captions { display: grid; min-inline-size: 0; margin-block-start: 16px; }
 .caption { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 15px; min-inline-size: 0; visibility: hidden; }
 .caption[data-active="true"] { visibility: visible; }

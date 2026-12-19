@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { ArchiveFilterForm, archiveFieldLabels } from "@/components/archive-filter-form";
+import { EditorialPhoto } from "@/components/editorial-photo";
 import { ARCHIVE_FACETS, archiveHref, archiveQuery, readArchiveState, type ArchiveCard, type ArchiveFacet, type ArchiveResult, type ArchiveState } from "@/lib/archive-catalogue-state";
 import type { ArchiveCopy } from "@/lib/archive-copy";
 import type { Lang } from "@/lib/i18n";
@@ -13,7 +14,7 @@ const handleLink = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 
 
 function ArticleCard({ article, copy, spotlight = false }: { article: ArchiveCard; copy: ArchiveCopy; spotlight?: boolean }) {
   return <a href={article.href} className={`panel article-card archive-card${article.imageUrl ? " article-card--media" : ""}${spotlight ? " archive-card--spotlight" : ""}`} data-archive-id={article.id}>
-    {article.imageUrl && <div className="article-card__media archive-card__media"><img className="article-card__media-image" src={article.imageUrl} alt={article.title} loading="lazy" /></div>}
+    {article.imageUrl && <div className="article-card__media archive-card__media"><EditorialPhoto photo={article.photo} className="article-card__media-image" src={article.imageUrl} alt={article.title} loading="lazy" /></div>}
     <div className="archive-card__body">
       <div className="article-card__meta">{article.section && <span>{article.section}</span>}{article.date && <span>{article.date}</span>}{article.author && <span>{article.author}</span>}</div>
       <h3 className="article-card__title">{article.title}</h3>

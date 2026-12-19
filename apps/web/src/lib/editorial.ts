@@ -1,4 +1,4 @@
-import { getAuthorNames, localizeArticle } from "@/lib/content";
+import { articleDisplayDate, getAuthorNames, localizeArticle } from "@/lib/content";
 import { fallbackArticles, getFallbackImpactMetrics } from "@/lib/fallback-content";
 import type { Lang } from "@/lib/i18n";
 import { isDemoContentEnabled } from "@/lib/runtime-content";
@@ -46,6 +46,7 @@ export type PublishedArticle = {
   slug: string;
   section?: string;
   publishedAt?: string;
+  editorialDate?: string;
   year?: number;
   focus?: string;
   style?: string;
@@ -194,13 +195,14 @@ function extractCollectionTotal(response: CountResponse) {
   return null;
 }
 
-export function getArticleYear(article: Pick<PublishedArticle, "publishedAt" | "year">) {
+export function getArticleYear(article: Pick<PublishedArticle, "publishedAt" | "editorialDate" | "year">) {
   if (typeof article.year === "number" && Number.isFinite(article.year)) {
     return article.year;
   }
 
-  if (article.publishedAt) {
-    const parsed = new Date(article.publishedAt).getFullYear();
+  const value = articleDisplayDate(article);
+  if (value) {
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value) ? Number(value.slice(0, 4)) : new Date(value).getFullYear();
     if (Number.isFinite(parsed)) return parsed;
   }
 

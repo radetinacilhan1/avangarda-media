@@ -1,9 +1,9 @@
 import { getAuthorNames, localizeArticle, localizeTopic } from "@/lib/content";
 import type { Lang } from "@/lib/i18n";
+import { orientShareImage, photoRotation, type PhotoPlacement } from "@/lib/photo-orientation";
 import {
   type ImageCreditDisplay,
   type ResolvedImageCredit,
-  createImageMatchKey,
   getImageCreditDisplay,
   normalizeImageCredits,
   resolveImageAlt,
@@ -77,6 +77,7 @@ type GalleryRelatedArticleRecord = {
   slug?: string;
   section?: string;
   publishedAt?: string;
+  editorialDate?: string;
   authors?: unknown;
   cover?: {
     url?: string;
@@ -143,8 +144,11 @@ type GalleryRecord = {
   locations?: unknown;
   relatedArticles?: unknown;
   images?: unknown;
+  shareImageRotation?: number;
   shareImage?: {
     url?: string;
+    width?: number;
+    height?: number;
     formats?: {
       large?: { url?: string };
       medium?: { url?: string };
@@ -184,6 +188,7 @@ export type GalleryUiCopy = {
 export type GalleryImageItem = {
   id: string;
   src: string;
+  rotation?: number;
   alt: string;
   caption?: string;
   width?: number;
@@ -201,6 +206,7 @@ export type GalleryRelatedArticle = {
   slug: string;
   section?: string;
   publishedAt?: string;
+  editorialDate?: string;
   author?: string;
   coverUrl?: string;
 };
@@ -224,6 +230,7 @@ export type GalleryItem = {
   images: GalleryImageItem[];
   coverImage: GalleryImageItem | null;
   shareImageUrl?: string;
+  shareImageRotation?: number;
   relatedArticles: GalleryRelatedArticle[];
   topics: GalleryTopic[];
   seoTitle?: string;
@@ -235,7 +242,7 @@ export type StoryMapGalleryItem = Pick<GalleryItem, "id" | "title" | "slug" | "g
   locations?: unknown;
 };
 
-export type HomepageGalleryPreview = { id: number | string; title: string; slug: string; imageUrl: string };
+export type HomepageGalleryPreview = { id: number | string; title: string; slug: string; imageUrl: string; photo?: PhotoPlacement };
 
 const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
   sr: {
@@ -666,22 +673,21 @@ function resolveLocationSummary(record: GalleryRecord, lang: Lang) {
 }
 
 function normalizeGalleryImages(value: unknown, lang: Lang, galleryTitle: string) {
-  const seenMedia = new Set<string>();
+  const seenRows = new Set<string>();
 
   return normalizeImageCredits(value, lang)
     .map((credit, index): GalleryImageItem | null => {
       if (!credit.imageUrl) return null;
 
-      const mediaKey = credit.mediaId
-        ? `media:${credit.mediaId}`
-        : createImageMatchKey(credit.imageUrl);
-
-      if (mediaKey && seenMedia.has(mediaKey)) return null;
-      if (mediaKey) seenMedia.add(mediaKey);
+      // Reusing one file in different rows must preserve both captions and angles.
+      const rowKey = credit.componentId == null ? `index:${index}` : `row:${credit.componentId}`;
+      if (seenRows.has(rowKey)) return null;
+      seenRows.add(rowKey);
 
       return {
-        id: `${galleryTitle}-${credit.mediaId || credit.componentId || mediaKey || index + 1}`,
+        id: `${galleryTitle}-${rowKey}`,
         src: credit.imageUrl,
+        rotation: credit.rotation,
         alt: resolveImageAlt({ credit, articleTitle: galleryTitle }),
         caption: resolveImageCaption(credit) || undefined,
         width: credit.mediaWidth,
@@ -706,6 +712,7 @@ function normalizeGalleryRelatedArticles(value: unknown, lang: Lang) {
       slug: asText(article.slug),
       section: asText(article.section) || undefined,
       publishedAt: asText(article.publishedAt) || undefined,
+      editorialDate: asText(article.editorialDate) || undefined,
       author: getAuthorNames(article.authors).join(", ") || undefined,
       coverUrl: article.cover?.url
         ? getStrapiMediaUrl(
@@ -774,6 +781,7 @@ function normalizeGalleryRecord(record: GalleryRecord, lang: Lang): GalleryItem 
     images,
     coverImage,
     shareImageUrl,
+    shareImageRotation: photoRotation(record.shareImageRotation),
     relatedArticles: normalizeGalleryRelatedArticles(record.relatedArticles, lang),
     topics: normalizeGalleryTopics(record.topics, lang),
     seoTitle: seo.seoTitle || undefined,
@@ -876,10 +884,10 @@ function buildFallbackGallery(lang: Lang): GalleryItem {
 export async function fetchHomepageGalleryPreviews(lang: Lang): Promise<HomepageGalleryPreview[]> {
   const params = new URLSearchParams();
   const select = (prefix: string, fields: string[]) => fields.forEach((name, index) => params.set(`${prefix}[${index}]`, name));
-  select("fields", ["slug", "publishedAt", "title", ...(lang === "sr" ? [] : [`title_${lang}`])]);
-  select("populate[shareImage][fields]", ["url", "formats"]);
-  select("populate[images][fields]", ["id"]);
-  select("populate[images][populate][image][fields]", ["url", "formats"]);
+  select("fields", ["slug", "publishedAt", "title", "shareImageRotation", ...(lang === "sr" ? [] : [`title_${lang}`])]);
+  select("populate[shareImage][fields]", ["url", "formats", "width", "height"]);
+  select("populate[images][fields]", ["id", "rotation"]);
+  select("populate[images][populate][image][fields]", ["url", "formats", "width", "height"]);
   params.set("filters[publishedAt][$notNull]", "true");
   params.set("sort[0]", "order:asc");
   params.set("sort[1]", "galleryDate:desc");
@@ -894,13 +902,18 @@ export async function fetchHomepageGalleryPreviews(lang: Lang): Promise<Homepage
     for (const record of records) {
       if (!record.id || seen.has(record.id)) throw new Error("Gallery preview pagination returned a repeated record");
       seen.add(record.id);
-      const media = [
-        ...unwrapStrapiCollection<{ image?: unknown }>(record.images).map(item => unwrapStrapiSingle<NonNullable<GalleryRecord["shareImage"]>>(item.image)),
-        unwrapStrapiSingle<NonNullable<GalleryRecord["shareImage"]>>(record.shareImage),
-      ].find(item => item?.formats?.medium?.url || item?.formats?.small?.url || item?.url);
+      const placements = unwrapStrapiCollection<{ image?: unknown; rotation?: number }>(record.images);
+      placements.push({ image: record.shareImage, rotation: record.shareImageRotation });
       const title = getLocalizedValue(record as LocalizedRecord, "title", lang), slug = asText(record.slug);
-      const url = media?.formats?.medium?.url || media?.formats?.small?.url || media?.url;
-      if (record.publishedAt && title && slug && url) previews.push({ id: record.id, title, slug, imageUrl: getStrapiMediaUrl(url) });
+      if (!record.publishedAt || !title || !slug) continue;
+      for (const { image, rotation } of placements) {
+        const media = unwrapStrapiSingle<NonNullable<GalleryRecord["shareImage"]>>(image);
+        const url = media?.formats?.medium?.url || media?.formats?.small?.url || media?.url;
+        if (!url) continue;
+        const photo = { width: media?.width, height: media?.height, rotation: photoRotation(rotation) };
+        previews.push({ id: record.id, title, slug, imageUrl: getStrapiMediaUrl(url), photo });
+        break;
+      }
     }
     if (!records.length) return previews;
     offset += records.length;
@@ -1021,5 +1034,6 @@ export function getGallerySeoDescription(gallery: GalleryItem) {
 }
 
 export function getGallerySeoImage(gallery: GalleryItem) {
-  return gallery.shareImageUrl || gallery.coverImage?.src;
+  if (gallery.shareImageUrl) return orientShareImage(gallery.shareImageUrl, gallery.shareImageRotation);
+  if (gallery.coverImage) return orientShareImage(gallery.coverImage.src, gallery.coverImage.rotation);
 }

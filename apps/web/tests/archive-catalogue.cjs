@@ -46,7 +46,8 @@ async function run() {
     for (let page = 1; page <= initial.pageCount; page++) ids.push(...buildArchiveCatalogue(records, lang, { ...empty, page }).items.map((item) => item.id));
     assert.equal(ids.length, 287); assert.equal(new Set(ids).size, 287, 'All records beyond the old 240 cap appear exactly once');
     assert(!JSON.stringify(initial).includes('Server-only body'), 'Bodies never enter card/facet/client payload');
-    assert.deepEqual(Object.keys(initial.items[0]).sort(), ['author', 'chips', 'date', 'excerpt', 'href', 'id', 'imageUrl', 'section', 'title'].sort());
+    assert.deepEqual(Object.keys(initial.items[0]).sort(), ['author', 'chips', 'date', 'excerpt', 'href', 'id', 'imageUrl', 'photo', 'section', 'title'].sort());
+    assert.deepEqual(Object.keys(initial.items[0].photo).sort(), ['height', 'rotation', 'width']);
     const narrowed = buildArchiveCatalogue(records, lang, { ...empty, section: 'analysis' });
     assert.equal(narrowed.total, 180); assert.equal(narrowed.facets.author.length, 1); assert.equal(narrowed.facets.topic.length, 1);
     assert.equal(narrowed.facets.year[0].value, '2026'); assert.equal(narrowed.facets.location[0].value, 'belgrade');

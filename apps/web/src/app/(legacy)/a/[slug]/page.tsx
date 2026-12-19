@@ -16,8 +16,10 @@ import { SiteFooter } from "@/components/site-footer";
 import { ArticleViewTracker } from "@/components/article-view-tracker";
 import articleNavigation from "@/components/article-navigation.module.css";
 import { SignalBlock } from "@/components/signal-block";
-import { getAuthorLabel, localizeArticle, localizeAuthor } from "@/lib/content";
+import { articleDisplayDate, getAuthorLabel, localizeArticle, localizeAuthor } from "@/lib/content";
 import { getContentShareImage } from "@/lib/content-share-image";
+import { EditorialPhoto } from "@/components/editorial-photo";
+import { coverPlacement, displayedRatio } from "@/lib/photo-orientation";
 import { getFallbackArticleBySlug, getFallbackAuthorBySlug } from "@/lib/fallback-content";
 import { formatGalleryImageCount, getGalleryCopy, getGalleryHref, normalizeGalleryCollection } from "@/lib/galleries";
 import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18n";
@@ -76,6 +78,7 @@ type Article = {
   content_fr?: string;
   content_de?: string;
   publishedAt: string;
+  editorialDate?: string;
   section: string;
   focus?: string;
   style?: string;
@@ -141,7 +144,7 @@ const ARTICLE_DETAIL_POPULATE_QUERY = [
 ].join("&");
 
 const ARTICLE_CARD_FIELDS = [
-  "title", "subtitle", "slug", "section", "publishedAt", "viewCount",
+  "title", "subtitle", "slug", "section", "publishedAt", "editorialDate", "viewCount",
   "title_en", "title_tr", "title_fr", "title_de", "title_es", "title_el", "title_ar",
   "subtitle_en", "subtitle_tr", "subtitle_fr", "subtitle_de", "subtitle_es", "subtitle_el", "subtitle_ar",
 ].map((field, index) => `fields[${index}]=${field}`).join("&");
@@ -259,7 +262,8 @@ export async function generateMetadata({
   const shareImage = getContentShareImage(
     article.cover?.url ? getStrapiMediaUrl(article.cover.url) : undefined,
     article.title,
-    lang
+    lang,
+    coverPlacement(article).rotation
   );
 
   return buildSeoMetadata({
@@ -307,6 +311,7 @@ export default async function ArticlePage({
 
   const localizedItem = localizeArticle(item, lang);
   const cta = resolveArticleCta(item.cta, lang);
+  const displayDate = articleDisplayDate(item);
   const locations = articleLocations(item.locations, lang);
   const readingTime = articleReadingTime(item.readingTime, lang);
   const editorialNote = item.editorNote?.trim();
@@ -321,6 +326,8 @@ export default async function ArticlePage({
     ? getStrapiMediaUrl(item.cover.formats?.large?.url || item.cover.formats?.medium?.url || item.cover.url)
     : "";
   const coverMeta = resolveCoverImageCredit(item.coverMeta, lang);
+  const coverPhoto = coverPlacement(item);
+  const coverRatio = displayedRatio(coverPhoto);
   // Metadata attached to an older, different upload must never credit the new cover.
   const coverImageCredit = coverMeta && (!coverMeta.mediaId || !item.cover?.id || String(coverMeta.mediaId) === String(item.cover.id))
     ? coverMeta : findImageCreditMatch(coverImageUrl, normalizedImageCredits);
@@ -378,7 +385,7 @@ export default async function ArticlePage({
   const finalRelatedArticles = relatedArticles;
   const latestSidebarItems = readCards(latestRes).slice(0, 4);
   const rankedMostReadArticles = rankMostReadArticles(unwrapStrapiCollection<Article>(topRes?.data).map(article => localizeArticle(article, lang)));
-  const mostReadItems = rankedMostReadArticles.map(article => ({ id: article.id, title: article.title, link: article.slug ? `/a/${article.slug}` : "/archive", image: article.cover }));
+  const mostReadItems = rankedMostReadArticles.map(article => ({ id: article.id, title: article.title, link: article.slug ? `/a/${article.slug}` : "/archive", image: article.cover, photo: coverPlacement(article) }));
   const authorDetail =
     unwrapStrapiCollection<Author>(authorRes?.data)[0] ||
     (leadAuthor?.slug ? getFallbackAuthorBySlug(leadAuthor.slug) : null) ||
@@ -485,7 +492,7 @@ export default async function ArticlePage({
                 {localizedItem.subtitle ? <p className="article-header__subtitle">{localizedItem.subtitle}</p> : null}
 
                 <div className="article-byline">
-                  <time dateTime={item.publishedAt}>{formatDisplayDate(item.publishedAt, lang)}</time>
+                  <time dateTime={displayDate}>{formatDisplayDate(displayDate, lang)}</time>
                   <span className="article-byline__separator" aria-hidden="true">&bull;</span>
                   <span>{authorLabel}:</span>
                   {authors.length ? (
@@ -505,13 +512,16 @@ export default async function ArticlePage({
                   {item.style?.trim() ? <span className="article-byline__style" aria-label={styleLabel}>{localizeArticleStyle(item.style, lang)}</span> : null}
                 </div>
 
-                <ArticleFacts focus={localizedItem.focus} date={formatDisplayDate(item.publishedAt, lang)} dateTime={item.publishedAt} style={localizeArticleStyle(item.style, lang)} labels={{ focus: focusLabel, date: t.heroDate, style: styleLabel }} />
+                <ArticleFacts focus={localizedItem.focus} date={formatDisplayDate(displayDate, lang)} dateTime={displayDate} style={localizeArticleStyle(item.style, lang)} labels={{ focus: focusLabel, date: t.heroDate, style: styleLabel }} />
               </section>
 
               {item.cover?.url ? (
-                <section className="panel article-cover-panel">
+                <section className="panel article-cover-panel"
+                  style={coverRatio && coverRatio <= 1 ? { maxWidth: `max(320px, min(${560 * coverRatio}px, ${74 * coverRatio}svh))` } : undefined}>
                   <figure className="article-cover-panel__figure">
-                    <img
+                    <EditorialPhoto
+                      photo={coverPhoto}
+                      naturalSize
                       src={coverImageUrl}
                       alt={coverAlt}
                       className="article-cover-panel__image"
@@ -647,7 +657,7 @@ export default async function ArticlePage({
                         <div>
                           <div className="article-card__meta">
                             <span>{getSectionLabel(article.section, lang)}</span>
-                            <span>{formatDisplayDate(article.publishedAt, lang)}</span>
+                            <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span>
                             {getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}
                           </div>
                           <h3 className="article-card__title">{article.title}</h3>
@@ -713,7 +723,7 @@ export default async function ArticlePage({
                       <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="article-sidebar__link">
                         <div>
                           <strong>{article.title}</strong>
-                          <p>{formatDisplayDate(article.publishedAt, lang)}</p>
+                          <p>{formatDisplayDate(articleDisplayDate(article), lang)}</p>
                         </div>
                       </a>
                     ))}
@@ -753,7 +763,7 @@ export default async function ArticlePage({
                         <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="article-sidebar__link">
                           <div>
                             <strong>{article.title}</strong>
-                            <p>{formatDisplayDate(article.publishedAt, lang)}</p>
+                            <p>{formatDisplayDate(articleDisplayDate(article), lang)}</p>
                           </div>
                         </a>
                       ))}

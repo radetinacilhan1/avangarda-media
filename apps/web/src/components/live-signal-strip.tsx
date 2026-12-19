@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { EditorialPhoto } from "@/components/editorial-photo";
+import type { PhotoPlacement } from "@/lib/photo-orientation";
 import styles from "./live-signal-strip.module.css";
 
 type LiveSignalItem = {
@@ -9,6 +11,7 @@ type LiveSignalItem = {
   label: string;
   text: string;
   imageUrl?: string;
+  photo?: PhotoPlacement;
   tone?: "breaking" | "featured" | "trending" | null;
 };
 
@@ -45,7 +48,8 @@ export function LiveSignalStrip({ label, items, ariaLabel = "Editorial signals" 
                   <span className={styles.story}>
                     {item.imageUrl && !failedImages.has(item.imageUrl) && (
                       <span className={styles.thumbnail} aria-hidden="true">
-                        <img
+                        <EditorialPhoto
+                          photo={item.photo}
                           className={styles.image}
                           src={item.imageUrl}
                           alt=""

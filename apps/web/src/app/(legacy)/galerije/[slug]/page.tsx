@@ -16,6 +16,7 @@ import {
 import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18n";
 import { buildPageTitle, buildSeoMetadata, SITE_OG_IMAGE } from "@/lib/seo";
 import { formatDisplayDate } from "@/lib/strapi";
+import { articleDisplayDate } from "@/lib/content";
 
 export async function generateMetadata({
   params,
@@ -180,7 +181,7 @@ export default async function GalleryPage({
                     <div>
                       <div className="article-card__meta">
                         {article.section ? <span>{getSectionLabel(article.section, lang)}</span> : null}
-                        {article.publishedAt ? <span>{formatDisplayDate(article.publishedAt, lang)}</span> : null}
+                        {article.publishedAt ? <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span> : null}
                         {article.author ? <span>{article.author}</span> : null}
                       </div>
                       <h3 className="article-card__title">{article.title}</h3>

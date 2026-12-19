@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { MagazineStory } from "@/components/editorial-magazine";
+import { EditorialPhoto } from "@/components/editorial-photo";
 import type { Lang } from "@/lib/i18n";
 import styles from "./editorial-frames.module.css";
 
@@ -111,7 +112,7 @@ export function EditorialFrames({ stories, lang }: { stories: FrameStory[]; lang
         onClick={() => { setActive(index); setPaused(true); }}
       >
         <span className={styles.photograph}>
-          <img src={story.imageUrl} alt="" loading="lazy" decoding="async" />
+          <EditorialPhoto photo={story.photo} className={styles.photo} src={story.imageUrl} alt="" loading="lazy" decoding="async" />
           <span className={styles.number} aria-hidden="true" dir="ltr">{String(index + 1).padStart(2, "0")}</span>
         </span>
       </button>)}

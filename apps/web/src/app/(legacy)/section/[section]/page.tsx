@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SignalBlock } from "@/components/signal-block";
-import { getAuthorLabel, localizeArticle } from "@/lib/content";
+import { articleDisplayDate, getAuthorLabel, localizeArticle } from "@/lib/content";
 import { fetchPublishedArticles } from "@/lib/editorial";
 import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18n";
 import { buildPageTitle, buildSeoMetadata, getSeoDescription } from "@/lib/seo";
@@ -29,6 +29,7 @@ type Article = {
   slug: string;
   section: string;
   publishedAt: string;
+  editorialDate?: string;
   authors?: unknown;
 };
 
@@ -97,7 +98,7 @@ export default async function SectionPage({
                 <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="panel article-card">
                   <div>
                     <div className="article-card__meta">
-                      <span>{formatDisplayDate(article.publishedAt, lang)}</span>
+                      <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span>
                       <span>{getSectionLabel(article.section, lang)}</span>
                       {getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}
                     </div>

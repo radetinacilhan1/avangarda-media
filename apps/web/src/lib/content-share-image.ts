@@ -1,5 +1,6 @@
 import type { Lang } from "@/lib/i18n";
 import { SITE_OG_IMAGE } from "@/lib/seo";
+import { photoRotation } from "@/lib/photo-orientation";
 
 export const CONTENT_SHARE_IMAGE_WIDTH = 1200;
 export const CONTENT_SHARE_IMAGE_HEIGHT = 630;
@@ -21,7 +22,7 @@ const imageLabelByLang: Record<Lang, string> = {
   ar: "صورة المقال",
 };
 
-function buildCloudinaryShareUrl(sourceUrl: string) {
+function buildCloudinaryShareUrl(sourceUrl: string, rotation?: number) {
   try {
     const url = new URL(sourceUrl);
 
@@ -29,9 +30,10 @@ function buildCloudinaryShareUrl(sourceUrl: string) {
       return null;
     }
 
+    const turn = photoRotation(rotation);
     url.pathname = url.pathname.replace(
       CLOUDINARY_UPLOAD_MARKER,
-      `${CLOUDINARY_UPLOAD_MARKER}${CLOUDINARY_SHARE_TRANSFORMATION}/`
+      `${CLOUDINARY_UPLOAD_MARKER}${turn ? `a_${turn}/` : ""}${CLOUDINARY_SHARE_TRANSFORMATION}/`
     );
     url.searchParams.set("share", CONTENT_SHARE_IMAGE_VERSION);
     return url.toString();
@@ -40,9 +42,9 @@ function buildCloudinaryShareUrl(sourceUrl: string) {
   }
 }
 
-export function getContentShareImage(sourceUrl: string | undefined, title: string, lang: Lang) {
+export function getContentShareImage(sourceUrl: string | undefined, title: string, lang: Lang, rotation?: number) {
   return {
-    url: (sourceUrl && buildCloudinaryShareUrl(sourceUrl)) || SITE_OG_IMAGE,
+    url: (sourceUrl && buildCloudinaryShareUrl(sourceUrl, rotation)) || SITE_OG_IMAGE,
     width: CONTENT_SHARE_IMAGE_WIDTH,
     height: CONTENT_SHARE_IMAGE_HEIGHT,
     type: CONTENT_SHARE_IMAGE_TYPE,

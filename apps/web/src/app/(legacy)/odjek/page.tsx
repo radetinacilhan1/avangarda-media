@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { coverPlacement } from "@/lib/photo-orientation";
 
 import { DistributionStudio } from "@/components/distribution-studio";
 import { SiteFooter } from "@/components/site-footer";
@@ -40,6 +41,7 @@ function toDistributionArticle(article: PublishedArticle): DistributionArticle {
     coverImageUrl: article.cover?.url
       ? getStrapiMediaUrl(article.cover.formats?.medium?.url || article.cover.formats?.small?.url || article.cover.url)
       : "",
+    photo: coverPlacement(article),
   };
 }
 
@@ -92,6 +94,7 @@ export default async function DistributionPage({
     title: article.title,
     subtitle: article.subtitle,
     publishedAt: article.publishedAt,
+    editorialDate: article.editorialDate,
     section: article.section,
     authors: getAuthorNames(article.authors),
     topics: unwrapStrapiCollection<{ name?: string }>(article.topics)

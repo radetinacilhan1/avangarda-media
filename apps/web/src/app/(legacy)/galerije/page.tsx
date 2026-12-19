@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { EditorialPhoto } from "@/components/editorial-photo";
 
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -93,7 +94,8 @@ export default async function GalleriesPage({
               <a href={withLang(getGalleryHref(featuredGallery.slug), lang)} className={`panel ${styles.feature}`} data-gallery-feature>
                 <div className={styles.featureMedia}>
                   {featuredCover ? (
-                    <img
+                    <EditorialPhoto
+                      photo={featuredCover}
                       src={featuredCover.src}
                       alt={featuredCover.alt || featuredGallery.title}
                       className={styles.coverImage}
@@ -145,7 +147,8 @@ export default async function GalleriesPage({
                     <a key={gallery.id} href={withLang(getGalleryHref(gallery.slug), lang)} className={`panel ${styles.archiveCard}`}>
                       <div className={styles.archiveMedia}>
                         {coverImage ? (
-                          <img
+                          <EditorialPhoto
+                            photo={coverImage}
                             src={coverImage.src}
                             alt={coverImage.alt}
                             className={styles.coverImage}

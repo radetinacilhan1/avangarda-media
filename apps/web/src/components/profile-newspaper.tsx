@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Lang } from "@/lib/i18n";
+import { EditorialPhoto } from "@/components/editorial-photo";
+import type { PhotoPlacement } from "@/lib/photo-orientation";
 import styles from "./profile-newspaper.module.css";
 
 /** The server supplies every word and link; motion only enhances the readable sheet. */
@@ -69,7 +71,7 @@ export function ProfileMasthead({ name, role, portraitUrl, label, children }: { 
   );
 }
 
-export type EditorialWork = { id: string; title: string; kind: string; href: string; image?: string; imageAlt?: string; description?: string; external?: boolean };
+export type EditorialWork = { id: string; title: string; kind: string; href: string; image?: string; imageAlt?: string; photo?: PhotoPlacement; description?: string; external?: boolean };
 
 /** Third-party video loads only after the visitor chooses to watch. */
 export function NewspaperFilm({ title, description, embedUrl, image, watchHref, watchLabel, archiveHref, archiveLabel, details }: {
@@ -108,7 +110,7 @@ export function EditorialSelection({ items, label, previous, next, lang }: { ite
     </div> : null}</div>
     <div className={styles.rail} ref={railRef} tabIndex={0} aria-label={label}>
       {items.map((item) => <a key={item.id} href={item.href} className={styles.railItem} {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-        {item.image ? <img src={item.image} alt={item.imageAlt || ""} className={styles.railImage} loading="lazy" decoding="async" /> : null}
+        {item.image ? <EditorialPhoto photo={item.photo} src={item.image} alt={item.imageAlt || ""} className={styles.railImage} loading="lazy" decoding="async" /> : null}
         <span className={styles.railKind}>{item.kind}</span><h3 className={styles.railTitle}>{item.title}</h3>
         {item.description ? <p className={styles.railDescription}>{item.description}</p> : null}
       </a>)}

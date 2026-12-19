@@ -9,7 +9,7 @@ export async function fetchStoryMapArticles(lang: Lang): Promise<PublishedArticl
   const params = new URLSearchParams();
   const localized = (fields: string[]) => lang === "sr" ? fields : fields.flatMap((field) => [field, `${field}_${lang}`]);
   const select = (prefix: string, fields: string[]) => fields.forEach((field, index) => params.set(`${prefix}[${index}]`, field));
-  select("fields", ["slug", "section", "publishedAt", ...localized(["title"])]);
+  select("fields", ["slug", "section", "publishedAt", "editorialDate", ...localized(["title"])]);
   select("populate[authors][fields]", ["name", "slug", "mapColor", "mapEffect"]);
   select("populate[topics][fields]", ["slug", ...localized(["name"])]);
   select("populate[locations][fields]", ["slug", "country", "region", "latitude", "longitude", "active", ...localized(["name"])]);

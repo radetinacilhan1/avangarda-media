@@ -1,5 +1,8 @@
 "use client";
 
+import { EditorialPhoto } from "@/components/editorial-photo";
+import { articleDisplayDate } from "@/lib/content";
+
 import { startTransition, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
@@ -21,6 +24,7 @@ type DistributionStudioListItem = {
   title: string;
   subtitle?: string;
   publishedAt?: string;
+  editorialDate?: string;
   section?: string;
   authors: string[];
   topics: string[];
@@ -170,7 +174,7 @@ export function DistributionStudio({
                     ) : null}
                     <span className="distribution-studio__article-meta">
                       {article.authors.slice(0, 2).join(", ")}
-                      {article.publishedAt ? ` · ${formatDisplayDate(article.publishedAt, lang)}` : ""}
+                      {article.publishedAt ? ` · ${formatDisplayDate(articleDisplayDate(article), lang)}` : ""}
                     </span>
                   </button>
                 );
@@ -197,7 +201,8 @@ export function DistributionStudio({
                     ) : null}
                   </div>
                   {selectedArticle.coverImageUrl ? (
-                    <img
+                    <EditorialPhoto
+                      photo={selectedArticle.photo}
                       src={selectedArticle.coverImageUrl}
                       alt={selectedArticle.title}
                       className="distribution-studio__cover"

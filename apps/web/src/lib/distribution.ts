@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/i18n";
+import type { PhotoPlacement } from "@/lib/photo-orientation";
 import { buildLocalizedUrl } from "@/lib/seo";
 
 export type DistributionArticle = {
@@ -16,6 +17,7 @@ export type DistributionArticle = {
   authors: string[];
   topics: string[];
   coverImageUrl?: string;
+  photo?: PhotoPlacement;
 };
 
 export type DistributionDraftKey =

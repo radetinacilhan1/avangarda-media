@@ -68,8 +68,9 @@ function mount({ wide = false, reduced = false, lang = "en", stories = suppliedS
       }
     }
   };
-  const jsx = (type, props) => ({ type, props });
+  const { jsx } = require("./photo-fixture.cjs");
   const imported = name => name === "react" ? react : name === "react/jsx-runtime" ? { jsx, jsxs: jsx }
+    : name === "@/components/editorial-photo" ? require("./photo-fixture.cjs")
     : name.endsWith(".css") ? { default: new Proxy({}, { get: (_, property) => property }) }
     : (() => { throw new Error(`Unexpected runtime import: ${name}`); })();
   const module = { exports: {} };

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { GalleryImageItem, GalleryUiCopy } from "@/lib/galleries";
+import { EditorialPhoto } from "@/components/editorial-photo";
 import styles from "./gallery-lightbox.module.css";
 
 type GalleryLightboxProps = { images: GalleryImageItem[]; copy: GalleryUiCopy };
@@ -70,7 +71,7 @@ export function GalleryLightbox({ images, copy }: GalleryLightboxProps) {
     <div className={styles.grid}>
       {images.map((image, index) => <figure key={image.id} className={`panel ${styles.card}`}>
         <button type="button" className={styles.imageButton} onClick={event => { openerRef.current = event.currentTarget; setActiveIndex(index); }} aria-label={`${copy.openImage}: ${image.alt}`} aria-haspopup="dialog">
-          <img src={image.src} alt={image.alt} className={styles.preview} width={image.width} height={image.height} draggable={false} data-protected-media="true" data-downloadable={image.downloadable ? "true" : undefined} data-watermark={image.watermark ? "true" : undefined} />
+          <EditorialPhoto photo={image} src={image.src} alt={image.alt} className={styles.preview} width={image.width} height={image.height} loading={index < 3 ? "eager" : "lazy"} decoding="async" draggable={false} data-protected-media="true" data-downloadable={image.downloadable ? "true" : undefined} data-watermark={image.watermark ? "true" : undefined} />
         </button>
         {image.caption || image.creditDisplay ? <figcaption className={styles.meta}>
           <div>{image.caption ? <p className={`article-media__caption ${styles.caption}`} dir="auto">{image.caption}</p> : null}</div>
@@ -128,7 +129,7 @@ export function GalleryLightbox({ images, copy }: GalleryLightboxProps) {
               previous ? showPrevious() : showNext();
             }}
           >
-            <img src={activeImage.src} alt={activeImage.alt} className={styles.image} width={activeImage.width} height={activeImage.height} draggable={false} data-protected-media="true" data-downloadable={activeImage.downloadable ? "true" : undefined} data-watermark={activeImage.watermark ? "true" : undefined} />
+            <EditorialPhoto photo={activeImage} src={activeImage.src} alt={activeImage.alt} className={styles.image} width={activeImage.width} height={activeImage.height} draggable={false} data-protected-media="true" data-downloadable={activeImage.downloadable ? "true" : undefined} data-watermark={activeImage.watermark ? "true" : undefined} />
           </div>
           {activeImage.caption || activeImage.creditDisplay ? <figcaption ref={captionRef} className={styles.lightboxCaption} tabIndex={0}>
             {activeImage.caption ? <p className={`article-media__caption ${styles.caption}`} dir="auto">{activeImage.caption}</p> : null}

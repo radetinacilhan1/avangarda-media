@@ -10,6 +10,7 @@ import {
   resolveImageCredit,
 } from "@/lib/image-credits";
 import { getStrapiMediaUrl } from "@/lib/strapi";
+import { displayedRatio, photoRotation } from "@/lib/photo-orientation";
 import { getYouTubeVideoId } from "@/lib/video";
 import MarkdownIt from "markdown-it";
 import sanitizeHtml from "sanitize-html";
@@ -247,6 +248,15 @@ function sanitizeRichTextHtml(html: string) {
   });
 }
 
+function orientImageTag(tag: string, credit: ResolvedImageCredit) {
+  const rotation = photoRotation(credit.rotation);
+  if (!rotation) return tag;
+  const width = credit.mediaWidth || Number(getTagAttribute(tag, "width"));
+  const height = credit.mediaHeight || Number(getTagAttribute(tag, "height"));
+  const ratio = displayedRatio({ width, height, rotation }) || 1;
+  return `<span data-photo-turn="${rotation}" style="aspect-ratio:${ratio}">${tag}</span>`;
+}
+
 function enrichImageTag(tag: string, options: RichTextOptions) {
   const src = normalizeAssetUrl(getTagAttribute(tag, "src"));
   const credit = resolveImageCredit(src, options.imageCredits, options.lang);
@@ -282,7 +292,7 @@ function enrichImageTag(tag: string, options: RichTextOptions) {
     nextTag = setTagAttribute(nextTag, "height", String(credit.mediaHeight));
   }
 
-  return nextTag;
+  return orientImageTag(nextTag, credit);
 }
 
 type RichTextOptions = {
@@ -359,7 +369,8 @@ function buildInlineImageFigureHtml(image: ResolvedImageCredit, options: RichTex
     lang: options.lang,
   });
 
-  return `<figure class="article-media-block article-media-block--${image.layout}"><img ${attrs.join(" ")} />${metaHtml}</figure>`;
+  const photo = orientImageTag(`<img ${attrs.join(" ")} />`, image);
+  return `<figure class="article-media-block article-media-block--${image.layout}">${photo}${metaHtml}</figure>`;
 }
 
 function injectInlineImageBlocks(html: string, options: RichTextOptions) {
@@ -413,11 +424,11 @@ function injectInlineImageBlocks(html: string, options: RichTextOptions) {
 function enrichRichTextHtml(html: string, options: RichTextOptions) {
   const transformedHtml = absolutizeAssetAttributes(html)
     .replace(/<a\b[^>]*>/gi, (tag) => sanitizeAnchorTag(tag, options.lang))
-    .replace(/<img\b[^>]*>/gi, (tag) => enrichImageTag(tag, options))
     .replace(/<figure\b[\s\S]*?<\/figure>/gi, (figure) => injectFigureMeta(figure, options))
     .replace(/<p>\s*((?:<a\b[^>]*>\s*)?<img\b[^>]*>(?:\s*<\/a>)?)\s*<\/p>/gi, (_match, imageHtml: string) => {
       return wrapStandaloneImage(imageHtml, options);
-    });
+    })
+    .replace(/<img\b[^>]*>/gi, (tag) => enrichImageTag(tag, options));
 
   return injectInlineImageBlocks(transformedHtml, options);
 }

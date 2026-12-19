@@ -1,6 +1,8 @@
 "use client";
 
 import { ArticleFacts } from "@/components/article-facts";
+import { EditorialPhoto } from "@/components/editorial-photo";
+import type { PhotoPlacement } from "@/lib/photo-orientation";
 import { ChevronIcon } from "@/components/chevron-icon";
 import type { Lang } from "@/lib/i18n";
 import styles from "./home-hero-showcase.module.css";
@@ -14,11 +16,12 @@ type HeroSlide = {
   subtitle?: string;
   sectionLabel: string;
   badges?: { key: string; label: string }[];
-  publishedLabel: string;
-  publishedAt?: string;
+  dateLabel: string;
+  dateTime?: string;
   styleLabel: string;
   focusLabel: string;
   imageUrl?: string;
+  photo?: PhotoPlacement;
   videoUrl?: string | null;
   isPlaceholder?: boolean;
 };
@@ -288,7 +291,7 @@ export function HomeHeroShowcase({
       {measure ? <div className="hero-title">{slide.title}</div> : <h1 className="hero-title">{slide.title}</h1>}
       <p className="hero-copy">{slide.subtitle || labels.heroSecondary}</p>
       {!placeholder ? <div className={styles.compactMeta}>
-        <time dateTime={slide.publishedAt}>{slide.publishedLabel}</time>
+        <time dateTime={slide.dateTime}>{slide.dateLabel}</time>
         {slide.styleLabel ? <><span aria-hidden="true">·</span><span>{slide.styleLabel}</span></> : null}
       </div> : null}
       <div className="hero-actions">
@@ -297,7 +300,7 @@ export function HomeHeroShowcase({
           <a className="button-secondary" href={searchHref}>{labels.heroSecondary}</a>
         </>}
       </div>
-      {!placeholder ? <ArticleFacts focus={slide.focusLabel} date={slide.publishedLabel} dateTime={slide.publishedAt} style={slide.styleLabel} labels={{ focus: labels.heroFocus, date: labels.heroDate, style: labels.heroStyle }} /> : null}
+      {!placeholder ? <ArticleFacts focus={slide.focusLabel} date={slide.dateLabel} dateTime={slide.dateTime} style={slide.styleLabel} labels={{ focus: labels.heroFocus, date: labels.heroDate, style: labels.heroStyle }} /> : null}
     </div>;
   }
 
@@ -331,7 +334,7 @@ export function HomeHeroShowcase({
             />
           </div>
         ) : activeSlide.imageUrl ? (
-          <img className="hero-image" src={activeSlide.imageUrl} alt={activeSlide.title} />
+          <EditorialPhoto photo={activeSlide.photo} className="hero-image" src={activeSlide.imageUrl} alt={activeSlide.title} />
         ) : null}
 
         <div className="hero-content">

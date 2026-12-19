@@ -1,6 +1,6 @@
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { getAuthorLabel } from "@/lib/content";
+import { articleDisplayDate, getAuthorLabel } from "@/lib/content";
 import { normalizeSerbianLatinDeep } from "@/lib/serbian-latin";
 import { formatDisplayDate } from "@/lib/strapi";
 import type { Lang } from "@/lib/i18n";
@@ -29,6 +29,7 @@ type StaticEditorialPageArticle = {
   slug: string;
   section?: string;
   publishedAt?: string;
+  editorialDate?: string;
   authors?: unknown;
 };
 
@@ -113,7 +114,7 @@ export function StaticEditorialPage({
                   <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="panel article-card">
                     <div className="article-card__meta">
                       {article.section ? <span>{getSectionLabel(article.section, lang)}</span> : null}
-                      {article.publishedAt ? <span>{formatDisplayDate(article.publishedAt, lang)}</span> : null}
+                      {article.publishedAt ? <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span> : null}
                       {getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}
                     </div>
                     <h3 className="article-card__title">{article.title}</h3>

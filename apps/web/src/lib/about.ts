@@ -3,6 +3,7 @@ import type { Lang } from "@/lib/i18n";
 import { withLang } from "@/lib/i18n";
 import { normalizeSerbianLatin } from "@/lib/serbian-latin";
 import { fetchPortfolioAuthoredArticles } from "@/lib/portfolio-articles";
+import { coverPlacement, type PhotoPlacement } from "@/lib/photo-orientation";
 import {
   fetchShowcaseSections,
   getShowcaseSections,
@@ -73,8 +74,10 @@ export type TeamRelatedArticle = {
   slug: string;
   section?: string;
   publishedAt?: string;
+  editorialDate?: string;
   authors?: unknown;
   coverUrl?: string;
+  photo?: PhotoPlacement;
   coverAlt?: string;
 };
 
@@ -1411,9 +1414,11 @@ function normalizeRelatedArticles(value: unknown, lang: Lang): TeamRelatedArticl
     slug?: string;
     section?: string;
     publishedAt?: string;
+    editorialDate?: string;
     subtitle?: string;
     authors?: unknown;
     cover?: unknown;
+    coverMeta?: unknown;
   }>(value)
     .map((article) => localizeArticle(article, lang))
     .flatMap((article) => {
@@ -1434,8 +1439,10 @@ function normalizeRelatedArticles(value: unknown, lang: Lang): TeamRelatedArticl
         slug: article.slug.trim(),
         section: typeof article.section === "string" ? article.section : undefined,
         publishedAt: typeof article.publishedAt === "string" ? article.publishedAt : undefined,
+        editorialDate: article.editorialDate,
         authors: article.authors,
         coverUrl: extractMediaUrl(article.cover) || undefined,
+        photo: coverPlacement(article),
         coverAlt: trimString(unwrapStrapiSingle<{ alternativeText?: string }>(article.cover)?.alternativeText),
       }];
     });

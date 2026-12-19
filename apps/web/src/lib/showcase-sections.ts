@@ -26,6 +26,7 @@ export type ShowcaseRelatedArticle = {
   slug: string;
   section?: string;
   publishedAt?: string;
+  editorialDate?: string;
   authors?: unknown;
   cover?: unknown;
 };
@@ -101,6 +102,7 @@ type ShowcaseArticleRecord = {
   slug?: string;
   section?: string;
   publishedAt?: string;
+  editorialDate?: string;
   authors?: unknown;
   cover?: unknown;
 };
@@ -878,6 +880,7 @@ function localizeRelatedArticles(value: unknown, lang: Lang): ShowcaseRelatedArt
         slug: article.slug.trim(),
         section: typeof article.section === "string" ? article.section : undefined,
         publishedAt: typeof article.publishedAt === "string" ? article.publishedAt : undefined,
+        editorialDate: article.editorialDate,
         authors: article.authors,
         cover: article.cover
       }];

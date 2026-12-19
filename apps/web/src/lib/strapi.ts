@@ -237,6 +237,8 @@ export function formatDisplayDate(value?: string, lang = "sr") {
       "sr-Latn-RS";
 
     return new Intl.DateTimeFormat(locale, {
+      // Strapi date fields represent a calendar day, independent of reader time zone.
+      timeZone: /^\d{4}-\d{2}-\d{2}$/.test(value) ? "UTC" : undefined,
       day: "numeric",
       month: "long",
       year: "numeric"

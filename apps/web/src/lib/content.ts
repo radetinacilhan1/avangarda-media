@@ -259,6 +259,14 @@ function getDailyQuestionTranslationFallback(value: string, lang: Exclude<Lang, 
   return fallback?.[lang] || value;
 }
 
+/** The editorial calendar changes a reader's label only. Publication status,
+ * ranking and recency continue to use the actual Strapi timestamp. */
+export function articleDisplayDate({ editorialDate, publishedAt }: { editorialDate?: string; publishedAt?: string }) {
+  if (!publishedAt || !editorialDate || !/^\d{4}-\d{2}-\d{2}$/.test(editorialDate)) return publishedAt;
+  const date = new Date(editorialDate);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(editorialDate) ? editorialDate : publishedAt;
+}
+
 export function localizeArticle<T extends LocalizedRecord>(article: T, lang: Lang) {
   return {
     ...article,

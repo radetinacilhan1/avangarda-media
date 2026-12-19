@@ -10,7 +10,7 @@ const filename = path.resolve(__dirname, "../src/components/profile-newspaper.ts
 const compiled = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
-const node = (type, props) => ({ type, props: props || {} });
+const { jsx: node } = require("../scripts/photo-fixture.cjs");
 const flatten = (value) => Array.isArray(value) ? value.flatMap(flatten) : value && typeof value === "object" ? [value, ...flatten(value.props?.children)] : [];
 const nodes = (tree, type) => flatten(tree).filter(item => item.type === type);
 const listeners = () => {
@@ -60,7 +60,7 @@ function harness({ reduced = false, storage = new Map(), storageThrows = false }
     sessionStorage: { getItem: key => { if (storageThrows) throw new Error("Storage unavailable"); return storage.get(key) || null; }, setItem: (key, value) => { if (storageThrows) throw new Error("Storage unavailable"); storage.set(key, value); } },
     setTimeout: () => { throw new Error("Newspaper must not schedule autoplay"); },
     setInterval: () => { throw new Error("Newspaper must not schedule autoplay"); },
-    require: name => name === "react" ? react : name === "react/jsx-runtime" ? { jsx: node, jsxs: node } : name.endsWith(".css") ? { default: new Proxy({}, { get: (_, key) => key }) } : require(name),
+    require: name => name === "react" ? react : name === "react/jsx-runtime" ? { jsx: node, jsxs: node } : name.endsWith(".css") ? { default: new Proxy({}, { get: (_, key) => key }) } : require("../scripts/photo-fixture.cjs").load(name),
   }, { filename });
   const render = (component, props, refTarget) => {
     cursor = 0;

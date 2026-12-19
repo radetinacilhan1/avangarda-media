@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
-import { getAuthorLabel } from "@/lib/content";
+import { articleDisplayDate, getAuthorLabel } from "@/lib/content";
 import { getDictionary, resolveLang } from "@/lib/i18n";
 import { buildPageTitle, buildSeoMetadata } from "@/lib/seo";
 import { normalizeSectionSlug } from "@/lib/sections";
@@ -84,7 +84,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Recor
                       <div className="article-card__meta">
                         <span>{hit.typeLabel}</span>
                         {hit.contextLabel ? <span>{hit.contextLabel}</span> : null}
-                        {hit.publishedAt ? <span>{formatDisplayDate(hit.publishedAt, lang)}</span> : null}
+                        {hit.publishedAt ? <span>{formatDisplayDate(hit.type === "article" ? articleDisplayDate(hit) : hit.publishedAt, lang)}</span> : null}
                         {getAuthorLabel(hit.authors) ? <span>{getAuthorLabel(hit.authors)}</span> : null}
                       </div>
                       <h3 className="article-card__title">{hit.title}</h3>

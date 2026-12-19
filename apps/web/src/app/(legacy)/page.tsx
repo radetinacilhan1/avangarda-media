@@ -1,4 +1,6 @@
 import { ImpactCounter } from "@/components/impact-counter";
+import { EditorialPhoto } from "@/components/editorial-photo";
+import { coverPlacement } from "@/lib/photo-orientation";
 import { localizeArticleStyle } from "@/lib/article-style";
 import { selectedHeadlineArticles, type HeadlineConfiguration } from "@/lib/headline-selection";
 import type { Metadata } from "next";
@@ -15,7 +17,7 @@ import { SignalBlock } from "@/components/signal-block";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { HomeTopicStrip } from "@/components/topic-strip";
-import { getAuthorLabel, localizeArticle, localizeDailyQuestion, localizeEditorialSignal, localizeHomepageEditorialCard, localizeHomepageSidebarItem, localizeTopic } from "@/lib/content";
+import { articleDisplayDate, getAuthorLabel, localizeArticle, localizeDailyQuestion, localizeEditorialSignal, localizeHomepageEditorialCard, localizeHomepageSidebarItem, localizeTopic } from "@/lib/content";
 import { compareEditorialArticles, fetchHomepageImpactMetrics, fetchPublishedArticlesWithSource, getEditorialBadges, hasEditorialSignal } from "@/lib/editorial";
 import {
   fallbackArticles,
@@ -54,6 +56,7 @@ type Article = {
   slug: string;
   section: string;
   publishedAt: string;
+  editorialDate?: string;
   focus?: string;
   style?: string;
   viewCount?: number;
@@ -66,8 +69,11 @@ type Article = {
   videoEmbedUrl?: string;
   authors?: unknown;
   topics?: unknown;
+  coverMeta?: unknown;
   cover?: {
     url?: string;
+    width?: number;
+    height?: number;
     formats?: {
       thumbnail?: { url?: string };
       large?: { url?: string };
@@ -491,7 +497,8 @@ function buildMostReadSidebarItems(articles: Article[], lang: ReturnType<typeof 
     id: article.id,
     title: article.title,
     link: `/a/${article.slug}`,
-    image: article.cover
+    image: article.cover,
+    photo: coverPlacement(article)
   }));
 }
 
@@ -509,6 +516,7 @@ function buildSignalItems(articles: Article[], lang: ReturnType<typeof resolveLa
         id: article.id,
         href: withLang(`/a/${article.slug}`, lang),
         imageUrl: thumbnail ? getStrapiMediaUrl(thumbnail) : undefined,
+        photo: coverPlacement(article),
         label: primaryBadge?.label || getSectionLabel(article.section ?? "", lang),
         text: (article.signalText?.trim() || fallbackSignal).trim(),
         tone: (primaryBadge?.key || null) as "breaking" | "featured" | "trending" | null
@@ -927,13 +935,14 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     title: item.title,
     subtitle: item.subtitle,
     sectionLabel: getSectionLabel(item.section ?? "", lang),
-    publishedLabel: formatDisplayDate(item.publishedAt, lang),
-    publishedAt: item.publishedAt,
+    dateLabel: formatDisplayDate(articleDisplayDate(item), lang),
+    dateTime: articleDisplayDate(item),
     styleLabel: localizeArticleStyle(item.style, lang) || t.heroStyleValue,
     focusLabel: item.focus || getSectionLabel(item.section ?? "", lang),
     imageUrl: item.cover?.url
       ? getStrapiMediaUrl(item.cover.formats?.large?.url || item.cover.formats?.medium?.url || item.cover.url)
       : "",
+    photo: coverPlacement(item),
     videoUrl: getYouTubeEmbedUrl(item.videoEmbedUrl, "hero"),
     badges: getEditorialBadges(item, lang)
   }));
@@ -945,6 +954,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     id: item.id,
     title: item.title,
     href: withLang(`/a/${item.slug}`, lang),
+    photo: coverPlacement(item),
     imageUrl: getStrapiMediaUrl(index === 0
       ? item.cover?.formats?.medium?.url || item.cover?.formats?.small?.url || item.cover?.url
       : item.cover?.formats?.small?.url || item.cover?.formats?.medium?.url || item.cover?.url)
@@ -968,7 +978,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
         mergeUniqueSidebarItems(generatedCurrentItems, staticCurrentFallbackItems, 3),
         3
       );
-  const mostReadSource = rankMostReadArticles(topReadArticlesSource.length ? topReadArticlesSource : demoContentEnabled ? fallbackTopReadArticles : []);
+  const mostReadSource = rankMostReadArticles<Article>(topReadArticlesSource.length ? topReadArticlesSource : demoContentEnabled ? fallbackTopReadArticles : []);
   const mostReadItems = buildMostReadSidebarItems(mostReadSource, lang);
   const hasSidebarContent = Boolean(
     currentItems.length ||
@@ -1311,7 +1321,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
                       title: unavailableCopy.title,
                       subtitle: unavailableCopy.body,
                       sectionLabel: "",
-                      publishedLabel: "",
+                      dateLabel: "",
                       styleLabel: "",
                       focusLabel: "",
                       imageUrl: "",
@@ -1472,7 +1482,8 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
                           />
                         </div>
                       ) : latestLead.cover?.url ? (
-                        <img
+                        <EditorialPhoto
+                          photo={coverPlacement(latestLead)}
                           className="article-lead__image"
                           src={getStrapiMediaUrl(latestLead.cover.formats?.medium?.url || latestLead.cover.formats?.small?.url || latestLead.cover.url)}
                           alt={latestLead.title}
@@ -1494,7 +1505,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
                         ) : null}
                         <div className="article-lead__meta">
                           <span>{getSectionLabel(latestLead.section, lang)}</span>
-                          <span>{formatDisplayDate(latestLead.publishedAt, lang)}</span>
+                          <span>{formatDisplayDate(articleDisplayDate(latestLead), lang)}</span>
                           {getAuthorLabel(latestLead.authors) ? <span>{getAuthorLabel(latestLead.authors)}</span> : null}
                         </div>
                         <h3 className="article-lead__title">{latestLead.title}</h3>
@@ -1523,7 +1534,8 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
                             </div>
                           ) : article.cover?.url ? (
                             <div className="article-card__media">
-                              <img
+                              <EditorialPhoto
+                                photo={coverPlacement(article)}
                                 className="article-card__media-image"
                                 src={getStrapiMediaUrl(article.cover.formats?.small?.url || article.cover.formats?.medium?.url || article.cover.url)}
                                 alt={article.title}
@@ -1546,7 +1558,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
                             ) : null}
                             <div className="article-card__meta">
                               <span>{getSectionLabel(article.section, lang)}</span>
-                              <span>{formatDisplayDate(article.publishedAt, lang)}</span>
+                              <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span>
                               {getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}
                             </div>
                             <h3 className="article-card__title">{article.title}</h3>
