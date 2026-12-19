@@ -169,6 +169,7 @@ export type GalleryUiCopy = {
   openImage: string;
   relatedArticlesLabel: string;
   relatedGalleryLabel: string;
+  relatedGalleriesLabel: string;
   allGalleriesLabel: string;
   backToArchive: string;
   locationLabel: string;
@@ -254,6 +255,7 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     openImage: "Otvori fotografiju",
     relatedArticlesLabel: "Povezani tekstovi",
     relatedGalleryLabel: "Povezana galerija",
+    relatedGalleriesLabel: "Povezane galerije",
     allGalleriesLabel: "Iz arhive",
     backToArchive: "Nazad na galeriju",
     locationLabel: "Lokacija",
@@ -278,6 +280,7 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     openImage: "Open image",
     relatedArticlesLabel: "Related stories",
     relatedGalleryLabel: "Related gallery",
+    relatedGalleriesLabel: "Related galleries",
     allGalleriesLabel: "All galleries",
     backToArchive: "Back to galleries",
     locationLabel: "Location",
@@ -301,7 +304,8 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     openGallery: "Galeriyi ac",
     openImage: "Fotografi ac",
     relatedArticlesLabel: "Baglantili metinler",
-    relatedGalleryLabel: "Baglantili galeri",
+    relatedGalleryLabel: "Bağlantılı galeri",
+    relatedGalleriesLabel: "Bağlantılı galeriler",
     allGalleriesLabel: "Tum galeriler",
     backToArchive: "Galerilere don",
     locationLabel: "Konum",
@@ -325,7 +329,8 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     openGallery: "Ouvrir la galerie",
     openImage: "Ouvrir l'image",
     relatedArticlesLabel: "Recits lies",
-    relatedGalleryLabel: "Galerie liee",
+    relatedGalleryLabel: "Galerie liée",
+    relatedGalleriesLabel: "Galeries liées",
     allGalleriesLabel: "Toutes les galeries",
     backToArchive: "Retour aux galeries",
     locationLabel: "Lieu",
@@ -350,6 +355,7 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     openImage: "Bild offnen",
     relatedArticlesLabel: "Verwandte Texte",
     relatedGalleryLabel: "Verwandte Galerie",
+    relatedGalleriesLabel: "Verwandte Galerien",
     allGalleriesLabel: "Alle Galerien",
     backToArchive: "Zuruck zu den Galerien",
     locationLabel: "Ort",
@@ -373,7 +379,8 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     openGallery: "Abrir galeria",
     openImage: "Abrir imagen",
     relatedArticlesLabel: "Textos relacionados",
-    relatedGalleryLabel: "Galeria relacionada",
+    relatedGalleryLabel: "Galería relacionada",
+    relatedGalleriesLabel: "Galerías relacionadas",
     allGalleriesLabel: "Todas las galerias",
     backToArchive: "Volver a galerias",
     locationLabel: "Ubicacion",
@@ -398,6 +405,7 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     openImage: "Άνοιγμα εικόνας",
     relatedArticlesLabel: "Σχετικά κείμενα",
     relatedGalleryLabel: "Σχετική συλλογή",
+    relatedGalleriesLabel: "Σχετικές συλλογές",
     allGalleriesLabel: "Όλες οι συλλογές",
     backToArchive: "Επιστροφή στις συλλογές",
     locationLabel: "Τοποθεσία",
@@ -422,6 +430,7 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     openImage: "افتح الصورة",
     relatedArticlesLabel: "نصوص مرتبطة",
     relatedGalleryLabel: "معرض مرتبط",
+    relatedGalleriesLabel: "معارض مرتبطة",
     allGalleriesLabel: "كل المعارض",
     backToArchive: "العودة الى المعارض",
     locationLabel: "الموقع",

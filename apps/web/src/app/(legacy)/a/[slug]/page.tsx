@@ -21,7 +21,7 @@ import { getContentShareImage } from "@/lib/content-share-image";
 import { EditorialPhoto } from "@/components/editorial-photo";
 import { coverPlacement, displayedRatio } from "@/lib/photo-orientation";
 import { getFallbackArticleBySlug, getFallbackAuthorBySlug } from "@/lib/fallback-content";
-import { formatGalleryImageCount, getGalleryCopy, getGalleryHref, normalizeGalleryCollection } from "@/lib/galleries";
+import { ArticleRelatedGalleries } from "@/components/article-related-galleries";
 import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18n";
 import { isDemoContentEnabled } from "@/lib/runtime-content";
 import {
@@ -136,9 +136,7 @@ const ARTICLE_DETAIL_POPULATE_QUERY = [
   ...["slug", "name", "name_en", "name_tr", "name_fr", "name_de", "name_es", "name_el", "name_ar", "latitude", "longitude", "active"].map((field, index) => `populate[locations][fields][${index}]=${field}`),
   "populate[relatedArticles][populate][authors][populate][0]=photo",
   "populate[relatedArticles][populate][cover]=*",
-  "populate[relatedGalleries][populate][authors]=*",
-  "populate[relatedGalleries][populate][topics]=*",
-  "populate[relatedGalleries][populate][locations]=*",
+  "populate[relatedGalleries][filters][publishedAt][$notNull]=true",
   "populate[relatedGalleries][populate][images][populate][0]=image",
   "populate[relatedGalleries][populate][shareImage]=*",
 ].join("&");
@@ -287,7 +285,6 @@ export default async function ArticlePage({
 }) {
   const lang = resolveLang(searchParams.lang);
   const t = getDictionary(lang);
-  const galleryCopy = getGalleryCopy(lang);
   let item: Article | undefined = (await fetchArticleBySlug(params.slug)) || undefined;
 
   if (!item) {
@@ -381,7 +378,6 @@ export default async function ArticlePage({
     ? manualRelatedArticles
     : readCards(relatedRes)
   ).slice(0, 6);
-  const relatedGalleries = normalizeGalleryCollection(item.relatedGalleries, lang).slice(0, 2);
   const finalRelatedArticles = relatedArticles;
   const latestSidebarItems = readCards(latestRes).slice(0, 4);
   const rankedMostReadArticles = rankMostReadArticles(unwrapStrapiCollection<Article>(topRes?.data).map(article => localizeArticle(article, lang)));
@@ -584,63 +580,7 @@ export default async function ArticlePage({
                 </section>
               ) : null}
 
-              {relatedGalleries.length ? (
-                <section className="section-block article-related-galleries">
-                  <div className="section-header">
-                    <div>
-                      <span className="eyebrow">{galleryCopy.relatedGalleryLabel}</span>
-                      <h2 className="section-title">{galleryCopy.relatedGalleryLabel}</h2>
-                    </div>
-                  </div>
-
-                  <div className="gallery-inline-grid">
-                    {relatedGalleries.map((gallery) => (
-                      <a
-                        key={gallery.id}
-                        href={withLang(getGalleryHref(gallery.slug), lang)}
-                        className="panel gallery-inline-card"
-                      >
-                        <div className="gallery-inline-card__media">
-                          {gallery.coverImage ? (
-                            <img
-                              src={gallery.coverImage.src}
-                              alt={gallery.coverImage.alt}
-                              className="gallery-inline-card__image"
-                              draggable={false}
-                              data-protected-media="true"
-                              data-downloadable={gallery.coverImage.downloadable ? "true" : undefined}
-                              data-watermark={gallery.coverImage.watermark ? "true" : undefined}
-                            />
-                          ) : (
-                            <div className="gallery-inline-card__placeholder" aria-hidden="true">
-                              <span>{galleryCopy.label}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="gallery-inline-card__body">
-                          <div className="gallery-inline-card__topline">
-                            <span className="eyebrow">{galleryCopy.label}</span>
-                            <span>{formatGalleryImageCount(gallery.images.length, lang)}</span>
-                          </div>
-
-                          <h3>{gallery.title}</h3>
-                          {gallery.description ? <p>{gallery.description}</p> : null}
-
-                          <div className="gallery-inline-card__meta">
-                            {gallery.galleryDate || gallery.publishedAt ? (
-                              <span>{formatDisplayDate(gallery.galleryDate || gallery.publishedAt, lang)}</span>
-                            ) : null}
-                            {gallery.locationSummary ? <span>{gallery.locationSummary}</span> : null}
-                          </div>
-
-                          <span className="button-secondary">{galleryCopy.openGallery}</span>
-                        </div>
-                      </a>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
+              <ArticleRelatedGalleries value={item.relatedGalleries} lang={lang} />
 
               {finalRelatedArticles.length ? (
                 <section className="section-block article-next">
