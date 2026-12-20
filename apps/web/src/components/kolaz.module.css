@@ -58,6 +58,11 @@
 .standfirst, .explain { white-space: pre-line; overflow-wrap: anywhere; }
 .label + .explain { margin-top: 1rem; }
 .article { margin-top: 24px; }
+/* Keep direct links to the explanation below the sticky masthead. */
+.note .label { scroll-margin-block-start: 12rem; }
+@media (max-width: 768px) {
+  .note .label { scroll-margin-block-start: 8rem; }
+}
 .textOnly { min-height: auto; }
 .textOnly .copy { width: 100%; }
 .illustration {
@@ -133,6 +138,9 @@
 }
 @container kolaz (max-width: 550px) {
   .article .note { flex-direction: column; }
+  .article .note:not(.textOnly) .label {
+    scroll-margin-block-start: min(52svh, 10.5rem + min(66cqw, 240px));
+  }
   .article .copy { width: 100%; padding-block: 1.2rem; }
   .article .standfirst { font-size: 1.5rem; }
   .article :is(.eye, .illustration) {
