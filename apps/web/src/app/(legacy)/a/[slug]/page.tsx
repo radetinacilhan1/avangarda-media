@@ -5,6 +5,7 @@ import { articleLocations, articleReadingTime } from "@/lib/article-metadata";
 import { localizeArticleStyle } from "@/lib/article-style";
 import { notFound } from "next/navigation";
 import { getArticleCanonicalLanguage, getArticleLanguages } from "@/lib/article-languages";
+import { articleJsonLd, articleSeo } from "@/lib/article-seo";
 import type { Metadata } from "next";
 import { ArticleDocuments } from "@/components/article-documents";
 import ctaStyles from "@/components/article-cta.module.css";
@@ -19,7 +20,7 @@ import { SignalBlock } from "@/components/signal-block";
 import { articleDisplayDate, getAuthorLabel, localizeArticle, localizeAuthor } from "@/lib/content";
 import { getContentShareImage } from "@/lib/content-share-image";
 import { EditorialPhoto } from "@/components/editorial-photo";
-import { coverPlacement, displayedRatio } from "@/lib/photo-orientation";
+import { coverPlacement, displayedRatio, orientShareImage } from "@/lib/photo-orientation";
 import { getFallbackArticleBySlug, getFallbackAuthorBySlug } from "@/lib/fallback-content";
 import { ArticleRelatedGalleries } from "@/components/article-related-galleries";
 import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18n";
@@ -33,7 +34,7 @@ import {
   resolveImageAlt,
   resolveImageCaption,
 } from "@/lib/image-credits";
-import { buildPageTitle, buildSeoMetadata, getSeoDescription } from "@/lib/seo";
+import { buildSeoMetadata } from "@/lib/seo";
 import { getHeaderSectionNavKey, getSectionAliases, normalizeSectionRecord, normalizeSectionSlug } from "@/lib/sections";
 import { getRichTextHtml } from "@/lib/richtext";
 import { fetchSignalsForAnalysisArticle } from "@/lib/signals";
@@ -88,6 +89,7 @@ type Article = {
   authors?: unknown;
   locations?: unknown;
   readingTime?: number;
+  seo?: Record<string, unknown> | null;
   topics?: unknown;
   relatedArticles?: unknown;
   relatedGalleries?: unknown;
@@ -132,6 +134,7 @@ const ARTICLE_DETAIL_POPULATE_QUERY = [
   "populate[bodyImages][populate][0]=image",
   "populate[documents][populate][0]=pdfFile",
   "populate[cta]=*",
+  "populate[seo]=*",
   "populate[topics]=*",
   ...["slug", "name", "name_en", "name_tr", "name_fr", "name_de", "name_es", "name_el", "name_ar", "latitude", "longitude", "active"].map((field, index) => `populate[locations][fields][${index}]=${field}`),
   "populate[relatedArticles][populate][authors][populate][0]=photo",
@@ -166,10 +169,10 @@ const LATEST_ARTICLES_PATH = `${ARTICLE_CARDS_PATH}&sort=publishedAt:desc&pagina
 const fetchArticleBySlug = cache(async (slug: string) => {
   const encodedSlug = encodeURIComponent(slug);
   const response = await strapiGet<{ data: unknown[] }>(
-    `/api/articles?filters[slug][$eq]=${encodedSlug}&${ARTICLE_DETAIL_POPULATE_QUERY}`
+    `/api/articles?filters[slug][$eq]=${encodedSlug}&filters[publishedAt][$notNull]=true&${ARTICLE_DETAIL_POPULATE_QUERY}`
   );
   if ((!response || !Array.isArray(response.data)) && !isDemoContentEnabled()) throw new Error("Article temporarily unavailable");
-  return unwrapStrapiCollection<Article>(response?.data)[0] || null;
+  return unwrapStrapiCollection<Article>(response?.data).find(entry => entry.publishedAt && entry.slug === slug) || null;
 });
 
 function ArticleImageMeta({
@@ -264,16 +267,25 @@ export async function generateMetadata({
     coverPlacement(article).rotation
   );
 
-  return buildSeoMetadata({
+  const metadata = buildSeoMetadata({
     lang,
     pathname: `/a/${params.slug}`,
-    title: buildPageTitle(article.title),
-    description: article.subtitle?.trim() || article.focus?.trim() || getSeoDescription(lang),
+    ...articleSeo(article, lang),
     image: shareImage.url,
     availableLanguages: getArticleLanguages(directArticle || articleRecord),
     canonicalLang: getArticleCanonicalLanguage(directArticle || articleRecord, lang),
     imageDetails: shareImage
   });
+  return {
+    ...metadata,
+    openGraph: {
+      ...metadata.openGraph,
+      type: "article",
+      publishedTime: article.publishedAt,
+      section: getSectionLabel(article.section, lang),
+      authors: unwrapStrapiCollection<Author>(article.authors).map(author => author.name).filter(Boolean),
+    },
+  };
 }
 
 export default async function ArticlePage({
@@ -471,6 +483,16 @@ export default async function ArticlePage({
       />
 
       <main className="site-main">
+        {item.publishedAt && getArticleCanonicalLanguage(item, lang) === lang ? (
+          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: articleJsonLd({
+            article: localizedItem,
+            authors,
+            lang,
+            slug: params.slug,
+            section: getSectionLabel(item.section, lang),
+            image: orientShareImage(coverImageUrl, coverPhoto.rotation),
+          }) }} />
+        ) : null}
         <ArticleViewTracker articleId={item.id} />
         <div className={`article-shell ${articleNavigation.page}`}>
           <div className="article-layout">

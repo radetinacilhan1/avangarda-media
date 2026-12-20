@@ -6,9 +6,11 @@ import { SiteFooter } from "@/components/site-footer";
 import { NewspaperSheet, ProfileMasthead } from "@/components/profile-newspaper";
 import styles from "@/components/profile-newspaper.module.css";
 import { getPeopleChrome } from "@/lib/about";
-import { articleDisplayDate, getAuthorLabel, localizeArticle, localizeAuthor } from "@/lib/content";
-import { fetchPublishedArticles } from "@/lib/editorial";
+import { articleDisplayDate, getAuthorLabel, localizeAuthor } from "@/lib/content";
+import { fetchArchiveArticles } from "@/lib/archive-source";
+import { canonicalAuthorSlug } from "@/lib/author-aliases";
 import { getFallbackAuthorBySlug } from "@/lib/fallback-content";
+import { isDemoContentEnabled } from "@/lib/runtime-content";
 import { getDictionary, getSectionLabel, resolveLang, withLang, withLangPrefix } from "@/lib/i18n";
 import { buildLocalizedUrl, buildPageTitle, buildSeoMetadata } from "@/lib/seo";
 import { formatDisplayDate, getStrapiMediaUrl, strapiGet, unwrapStrapiCollection } from "@/lib/strapi";
@@ -38,24 +40,19 @@ type Author = {
   };
 };
 
-type Article = {
-  id: number;
-  title: string;
-  subtitle?: string;
-  title_en?: string;
-  title_tr?: string;
-  title_fr?: string;
-  title_de?: string;
-  subtitle_en?: string;
-  subtitle_tr?: string;
-  subtitle_fr?: string;
-  subtitle_de?: string;
-  slug: string;
-  section: string;
-  publishedAt: string;
-  editorialDate?: string;
-  authors?: unknown;
-};
+async function fetchAuthor(slug: string) {
+  const response = await strapiGet<{ data: unknown[] }>(
+    `/api/authors?filters[slug][$eq]=${encodeURIComponent(slug)}&populate=socials,photo`
+  );
+  const author = unwrapStrapiCollection<Author>(response?.data).find(item => item.slug === slug);
+  if (author) return author;
+  if (!Array.isArray(response?.data)) {
+    const demo = isDemoContentEnabled() && getFallbackAuthorBySlug(slug);
+    if (demo) return demo;
+    throw new Error("Author directory temporarily unavailable");
+  }
+  notFound();
+}
 
 export async function generateMetadata({
   params,
@@ -65,15 +62,7 @@ export async function generateMetadata({
   searchParams: Record<string, string | string[] | undefined>;
 }): Promise<Metadata> {
   const lang = resolveLang(searchParams.lang);
-  const authors = await strapiGet<{ data: unknown[] }>(
-    `/api/authors?filters[slug][$eq]=${encodeURIComponent(params.slug)}&populate=socials,photo`
-  );
-  const author = unwrapStrapiCollection<Author>(authors?.data)[0] || getFallbackAuthorBySlug(params.slug);
-
-  if (!author) {
-    if (!Array.isArray(authors?.data)) throw new Error("Author directory temporarily unavailable");
-    notFound();
-  }
+  const author = await fetchAuthor(params.slug);
 
   const localizedAuthor = localizeAuthor(author, lang);
 
@@ -95,28 +84,13 @@ export default async function AuthorPage({
   const lang = resolveLang(searchParams.lang);
   const t = getDictionary(lang);
   const chrome = getPeopleChrome(lang);
-  const authors = await strapiGet<{ data: unknown[] }>(
-    `/api/authors?filters[slug][$eq]=${encodeURIComponent(params.slug)}&populate=socials,photo`
-  );
-  const author = unwrapStrapiCollection<Author>(authors?.data)[0] || getFallbackAuthorBySlug(params.slug);
-
-  if (!author) {
-    if (!Array.isArray(authors?.data)) throw new Error("Author directory temporarily unavailable");
-    notFound();
-  }
-
-  const publishedArticles = await fetchPublishedArticles(lang, 240);
-  const articlesRes = await strapiGet<{ data: unknown[] }>(
-    `/api/articles?filters[authors][slug][$eq]=${encodeURIComponent(params.slug)}&populate=authors&sort=publishedAt:desc&pagination[pageSize]=30`
-  );
-  const cmsArticles = unwrapStrapiCollection<Article>(articlesRes?.data).map((article) => localizeArticle(article, lang));
-  const articles = cmsArticles.length
-    ? cmsArticles
-    : publishedArticles
-        .filter((article) =>
-          unwrapStrapiCollection<Author>(article.authors).some((entry) => entry.slug === params.slug)
-        )
-        .map((article) => localizeArticle(article as Article, lang));
+  const author = await fetchAuthor(params.slug);
+  // Share the archive's paginated projection instead of fetching all translations
+  // and bodies for every author's list.
+  const articles = (await fetchArchiveArticles(lang))
+    .filter(article => article.publishedAt && unwrapStrapiCollection<Author>(article.authors)
+      .some(entry => entry.slug && canonicalAuthorSlug(entry.slug) === author.slug))
+    .sort((a, b) => Date.parse(b.publishedAt!) - Date.parse(a.publishedAt!) || b.id - a.id);
   const socials = unwrapStrapiCollection<Social>(author.socials);
   const localizedAuthor = localizeAuthor(author, lang);
   const photoUrl = author.photo?.url
@@ -153,7 +127,7 @@ export default async function AuthorPage({
                   <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className={styles.articleRow}>
                     <div>
                       <div className={styles.articleRowMeta}>
-                        <span>{getSectionLabel(article.section, lang)}</span>
+                        <span>{getSectionLabel(article.section ?? "", lang)}</span>
                         <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span>
                         {getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}
                       </div>

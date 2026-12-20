@@ -293,7 +293,7 @@ export function MobileHeaderMenu({
               setOpenPanel("menu");
             }}>
             <span className="mobile-header-action__screen-reader">{menuOpen ? labels.closeMenu : labels.openMenu}</span>
-            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M5 7.5h14M5 12h14M5 16.5h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M5 7.5h14M5 12h14M5 16.5h14" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
           </button>
         </div>
       </div>

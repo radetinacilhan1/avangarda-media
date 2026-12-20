@@ -65,7 +65,7 @@ function mount(dir = "ltr") {
     while (dirty) {
       assert.ok(++passes < 30, "Hook render loop must converge");
       dirty = false; hookIndex = 0; pendingEffects = [];
-      tree = result.exports.HomeHeroShowcase(props);
+      tree = flatten(result.exports.HomeHeroShowcase(props)).find(node => node.type === "article");
       for (const node of flatten(tree)) if (node.type === "article" && node.props.ref) node.props.ref.current = section;
       for (const effect of pendingEffects) effect();
     }

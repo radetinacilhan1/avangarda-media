@@ -104,58 +104,167 @@ function text(node) {
   return [].concat(node.props?.children || []).map((item) => Array.isArray(item) ? item.map(text).join("") : text(item)).join("");
 }
 function questionHarness(storage, fetcher) {
-  const states = [];
+  const state = [];
   let cursor = 0;
-  let effectKey;
-  let nextEffects = [];
+  const effects = [];
   const react = {
-    useState(initial) { const index = cursor++; if (!(index in states)) states[index] = typeof initial === "function" ? initial() : initial; return [states[index], (value) => { states[index] = typeof value === "function" ? value(states[index]) : value; }]; },
-    useMemo: (fn) => fn(),
-    useEffect(fn, deps) { const key = JSON.stringify(deps); if (effectKey !== key) { effectKey = key; nextEffects.push(fn); } },
+    useId: () => "daily-question",
+    useState(initial) {
+      const index = cursor++;
+      if (!(index in state)) state[index] = typeof initial === "function" ? initial() : initial;
+      return [state[index], value => { state[index] = value; }];
+    },
+    useRef: (initial) => react.useState({ current: initial })[0],
+    useEffect(fn, deps) {
+      const index = cursor++;
+      const key = JSON.stringify(deps);
+      if (state[index]?.key !== key) effects.push(() => {
+        state[index]?.cleanup?.();
+        state[index] = { key, cleanup: fn() };
+      });
+    },
   };
-  const localStorage = { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) };
-  const { DailyQuestionCard } = loader({ react, window: { localStorage }, fetch: fetcher })("components/daily-question-card.tsx");
-  return (question, lang) => { cursor = 0; const element = DailyQuestionCard({ question, lang }); nextEffects.splice(0).forEach((fn) => fn()); return element; };
+  const localStorage = { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) };
+  const window = { localStorage, addEventListener() {}, removeEventListener() {} };
+  const { DailyQuestionCard } = loader({ react, window, AbortController, fetch: fetcher })("components/daily-question-card.tsx");
+  return (question, lang) => {
+    cursor = 0;
+    const poll = DailyQuestionCard({ question, lang });
+    const element = poll.type(poll.props);
+    effects.splice(0).forEach(fn => fn());
+    return element;
+  };
 }
 
+const { splitPollAnswer, pollTotals, pollMarks, confirmedCounts, voteCountLabel, pollCopy } = load("lib/daily-question.ts");
+const options = card => elements(card, node => node.props?.["data-answer"]);
+const toggle = card => elements(card, node => node.props?.["aria-controls"])[0];
+const response = data => ({ ok: true, json: async () => ({ data }) });
+const round = { id: 23, voteRound: 4 };
+const key = "avangarda-daily-question-vote:23:4";
+const counts = { votesA: 3, votesB: 2 };
+
 async function main() {
-  for (const lang of langs) {
-    const storage = new Map();
-    const requests = [];
-    let complete;
-    const fetcher = (url, options) => { requests.push({ url, options }); return new Promise((resolve) => { complete = resolve; }); };
-    const render = questionHarness(storage, fetcher);
-    const question = { id: 23, voteRound: 4, label: `Question ${lang}`, question: `A long unchanged question ${lang}`, answerA: `Long answer A ${lang}`, answerB: `Long answer B ${lang}`, votesA: 3, votesB: 2 };
-    let card = render(question, lang);
-    assert.equal(text(elements(card, (node) => node.type === "h3")[0]), question.question);
-    let buttons = elements(card, (node) => node.type === "button");
-    assert.equal(buttons.length, 2);
-    assert(buttons.every((button) => !button.props.disabled));
-    const pending = buttons[0].props.onClick();
-    card = render(question, lang);
-    assert.equal(card.props["aria-busy"], true);
-    assert(elements(card, (node) => node.type === "button").every((button) => button.props.disabled), "Both choices are disabled while the local mock request is pending");
-    assert.equal(requests.length, 1);
-    assert.equal(requests[0].url, "/api/daily-question/vote");
-    assert.equal(requests[0].options.method, "POST");
-    assert.equal(requests[0].options.body, JSON.stringify({ answer: "A" }), "The existing vote request contract is unchanged");
-    complete({ ok: true, json: async () => ({ data: { votesA: 4, votesB: 2, percentA: 67, percentB: 33, totalVotes: 6 } }) });
-    await pending;
-    card = render(question, lang);
-    assert.equal(card.props["aria-busy"], false);
-    assert.equal(elements(card, (node) => node.type === "button").length, 0);
-    assert(text(card).includes("67%") && text(card).includes("33%"));
-    assert(text(card).includes(question.answerA) && text(card).includes(question.answerB));
-    assert.equal(storage.get("avangarda-daily-question-vote:23:4"), "A");
-    const revisit = questionHarness(storage, () => { throw new Error("A stored vote must never be submitted"); });
-    revisit(question, lang);
-    const revisited = revisit(question, lang === "ar" ? "en" : "ar");
-    assert.equal(elements(revisited, (node) => node.type === "button").length, 0, "Identity and duplicate protection are shared across translations");
-    const nextRound = questionHarness(storage, fetcher);
-    assert.equal(elements(nextRound({ ...question, voteRound: 5 }, lang), (node) => node.type === "button").length, 2);
-    const inactive = questionHarness(new Map(), () => { throw new Error("Inactive questions cannot send votes"); });
-    await elements(inactive({ ...question, isActive: false }, lang), (node) => node.type === "button")[0].props.onClick();
+  assert.deepEqual({ ...splitPollAnswer("Da, uz nadzor") }, { label: "Da", detail: "uz nadzor" });
+  assert.deepEqual({ ...splitPollAnswer("نعم، مع قواعد") }, { label: "نعم", detail: "مع قواعد" });
+  assert.equal(splitPollAnswer("E-pošta je privatna").detail, "E-pošta je privatna");
+  assert.deepEqual({ ...pollTotals({ votesA: 0, votesB: 0 }) }, { total: 0, percentA: 0, percentB: 0 });
+  assert.deepEqual({ ...pollTotals({ votesA: 1, votesB: 7 }) }, { total: 8, percentA: 13, percentB: 87 });
+  assert.deepEqual({ ...pollMarks(counts, 200, 5) }, { count: 5, first: 3 });
+  for (const width of [230, 320, 390, 760]) {
+    const many = { votesA: 700000, votesB: 300000 };
+    const marks = pollMarks(many, width, 4);
+    assert(Math.abs(marks.first / marks.count - .7) < 1 / marks.count);
+    assert(marks.count * 3 + (marks.count - 1) * 4 <= width);
   }
-  console.log("PASS 8-language/3-variant signal text, shared topic/region/value/title structure, joined compact units, whole number precision, source/context links, conservative value splitting and local-only before/pending/after vote states with unchanged identity and duplicate protection.");
+  assert.equal(voteCountLabel("sr", 21), "21 glas");
+  assert.equal(voteCountLabel("sr", 23), "23 glasa");
+  assert.equal(voteCountLabel("sr", 114), "114 glasova");
+  for (const invalid of [null, counts, { id: 18 }, { voteRound: 2 }, { votesB: -1 }, { votesA: null }, { votesB: 1.1 }]) {
+    const payload = invalid && invalid !== counts ? { ...round, ...counts, ...invalid } : invalid;
+    assert.equal(confirmedCounts(payload, round), null);
+  }
+
+  for (const lang of langs) {
+    const question = { ...round, ...counts, label: `Question ${lang}`, question: `A long unchanged question ${lang}`,
+      answerA: `Long answer A ${lang}`, answerB: `Long answer B ${lang}`, href: "/a/context", ctaLabel: "Context" };
+    const previewRequests = [];
+    const preview = questionHarness(new Map(), async (url, options) => {
+      previewRequests.push(options.method);
+      return response({ ...round, votesA: 2, votesB: 3 });
+    });
+    let card = preview(question, lang);
+    assert.equal(text(elements(card, node => node.type === "h3")[0]), question.question);
+    assert.equal(elements(card, node => node.type === "a")[0].props.href, `/${lang}/a/context`);
+    assert.equal(options(card).length, 2);
+    assert.equal(text(toggle(card)), pollCopy[lang].show);
+    toggle(card).props.onClick();
+    preview(question, lang);
+    await new Promise(resolve => setImmediate(resolve));
+    card = preview(question, lang);
+    assert.deepEqual(previewRequests, ["GET"], "Preview does not cast a vote");
+    assert.equal(text(toggle(card)), pollCopy[lang].back);
+    assert(text(card).includes("40%") && text(card).includes("60%"));
+    toggle(card).props.onClick();
+    assert.equal(options(preview(question, lang)).length, 2);
+
+    const empty = questionHarness(new Map(), async () => ({ ok: false }));
+    const unanswered = { ...question, votesA: 0, votesB: 0 };
+    toggle(empty(unanswered, lang)).props.onClick();
+    assert(text(empty(unanswered, lang)).includes(pollCopy[lang].empty));
+
+    for (const [index, choice] of ["A", "B"].entries()) {
+      const storage = new Map();
+      const requests = [];
+      let complete;
+      const fetcher = (url, options) => {
+        requests.push({ url, options });
+        return new Promise(resolve => { complete = resolve; });
+      };
+      const render = questionHarness(storage, fetcher);
+      const buttons = options(render(question, lang));
+      assert(buttons.every(button => !button.props.disabled));
+      const pending = buttons[index].props.onClick();
+      await buttons[1 - index].props.onClick();
+      card = render(question, lang);
+      assert.equal(card.props["aria-busy"], true);
+      assert(elements(card, node => node.type === "button").every(button => button.props.disabled));
+      assert.equal(requests.length, 1, "No double submission");
+      assert.equal(requests[0].url, "/api/daily-question/vote");
+      assert.equal(requests[0].options.method, "POST");
+      assert.equal(requests[0].options.body, JSON.stringify({ answer: choice }));
+      complete(response({ ...round, votesA: 4 - index, votesB: 2 + index }));
+      await pending;
+      card = render(question, lang);
+      assert.equal(card.props["aria-busy"], false);
+      assert.equal(elements(card, node => node.type === "button").length, 0);
+      assert.equal(elements(card, node => node.props?.["data-chosen"]).length, 1);
+      assert(index ? text(card).includes("50%") : text(card).includes("67%") && text(card).includes("33%"));
+      assert(text(card).includes(question.answerA) && text(card).includes(question.answerB));
+      assert.equal(storage.get(key), choice);
+      const reads = [];
+      const revisit = questionHarness(storage, async (_, opts) => { reads.push(opts.method); return response({ ...round, ...counts }); });
+      revisit(question, lang);
+      const revisited = revisit(question, lang === "ar" ? "en" : "ar");
+      assert.equal(elements(revisited, node => node.type === "button").length, 0);
+      assert.deepEqual(reads, ["GET"], "Stored votes apply across translations and cannot send a POST");
+      const nextRound = questionHarness(storage, fetcher);
+      assert.equal(options(nextRound({ ...question, voteRound: 5 }, lang)).length, 2);
+    }
+    let tried = 0;
+    const retryStorage = new Map();
+    const retry = questionHarness(retryStorage, async () => {
+      tried++;
+      if (tried === 1) return { ok: false };
+      if (tried === 2) throw new Error("offline");
+      if (tried === 3) return response({ ...round, ...counts, voteRound: 2 });
+      return response({ ...round, votesA: 4, votesB: 2 });
+    });
+    for (let i = 0; i < 3; i++) {
+      await options(retry(question, lang))[0].props.onClick();
+      card = retry(question, lang);
+      assert(text(card).includes(pollCopy[lang].error));
+      assert(options(card).every(button => !button.props.disabled));
+      assert.equal(retryStorage.size, 0);
+    }
+    await options(retry(question, lang))[0].props.onClick();
+    assert.equal(retryStorage.get(key), "A");
+    const inactive = questionHarness(new Map(), async () => { tried++; });
+    await options(inactive({ ...question, isActive: false }, lang))[0].props.onClick();
+    assert.equal(tried, 4, "Inactive questions never send a vote");
+  }
+
+  const route = loader({
+    process: { env: { STRAPI_URL: "https://cms.example.test" } },
+    fetch: async (url, options) => {
+      assert.equal(url, "https://cms.example.test/api/daily-question");
+      assert.equal(options.cache, "no-store");
+      return response({ ...round, ...counts, linkedArticle: { title: "not needed" } });
+    },
+  })("app/api/daily-question/vote/route.ts");
+  const fresh = await route.GET();
+  assert.equal(fresh.status, 200);
+  assert.deepEqual(await fresh.json(), { data: { ...round, ...counts } });
+  console.log("PASS multilingual signal cards and daily poll. Preview, empty and large counts, both votes, read-only refresh, failure, retry, storage, disabled state and round identity checked offline.");
 }
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+main().catch(error => { console.error(error); process.exitCode = 1; });

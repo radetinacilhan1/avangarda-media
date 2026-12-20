@@ -92,6 +92,23 @@
   text-transform: none;
 }
 
+/* At intermediate desktop widths use the space between controls first.
+   The header observes their intrinsic widths in both grid arrangements. */
+@media (min-width: 769px) and (max-width: 1279px) {
+  .navigation.navigation.navigation {
+    gap: clamp(1px, 4vw - 47px, 4px);
+  }
+
+  .link.link.link {
+    padding-inline: clamp(3px, 5vw - 56px, 7px);
+  }
+}
+
+.navigation[data-lang="es"] .link,
+.navigation[data-lang="de"] .link {
+  letter-spacing: 0.03em;
+}
+
 .toggle {
   flex: 0 0 23px;
   display: grid;

@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/i18n";
+import { getTitleLanguages, translatedTitleFields } from "@/lib/article-languages";
 import { withLang } from "@/lib/i18n";
 import { strapiGet, unwrapStrapiCollection, unwrapStrapiSingle, getStrapiMediaUrl } from "@/lib/strapi";
 
@@ -89,6 +90,9 @@ export type LegalResourceSummary = {
 };
 
 export type HumanRightItem = HumanRightSummary & {
+  availableLanguages?: Lang[];
+  seoTitle?: string;
+  seoDescription?: string;
   body: string;
   whatItMeans: string;
   whyItMatters: string;
@@ -104,6 +108,7 @@ export type HumanRightItem = HumanRightSummary & {
 };
 
 export type LegalResourceItem = LegalResourceSummary & {
+  availableLanguages?: Lang[];
   // The authoritative base field is the facet identity; legalArea is its label.
   legalAreaKey?: string;
   seoTitle?: string;
@@ -209,6 +214,7 @@ type HumanRightsPageRecord = LocalizedRecord & {
 };
 
 type HumanRightRecord = LocalizedRecord & {
+  seo?: LocalizedRecord | null;
   id?: number | string;
   title?: string;
   slug?: string;
@@ -1128,11 +1134,14 @@ function humanRightsRelationQuery(lang: Lang) {
   ].join("&");
 }
 
-function legalResourcesQuery(lang: Lang) {
-  // Fetch Serbian fallbacks and this language, retaining every mapped field.
+function legalResourcesQuery(lang: Lang, detail = false) {
+  // Detail metadata additionally checks title availability for each alternate.
   // Related records are summaries; their full multilingual bodies are unused.
+  const fields = new Set(["id", "slug", "type", "countryOrFramework", "officialSourceUrl", "dateUpdated", "isFeatured",
+    ...localizedQueryFields(LEGAL_RESOURCE_LOCALIZED_FIELDS, lang)]);
+  if (detail) translatedTitleFields.forEach(field => fields.add(field));
   return [
-    queryFields("fields", ["id", "slug", "type", "countryOrFramework", "officialSourceUrl", "dateUpdated", "isFeatured", ...localizedQueryFields(LEGAL_RESOURCE_LOCALIZED_FIELDS, lang)]),
+    queryFields("fields", Array.from(fields)),
     relationQueryFields("pdfFile", ["url"]),
     relationQueryFields("downloadableFile", ["url"]),
     relationQueryFields("tags", ["id", "slug", "name"]),
@@ -1191,10 +1200,15 @@ export async function fetchHumanRightsCatalog(lang: Lang): Promise<HumanRightIte
 
 export async function fetchHumanRightBySlug(lang: Lang, slug: string): Promise<HumanRightItem | null> {
   const response = await strapiGet<{ data?: unknown }>(
-    `/api/human-rights?filters[slug][$eq]=${encodeURIComponent(slug)}&pagination[pageSize]=1&${humanRightsRelationQuery(lang)}`
+    `/api/human-rights?filters[slug][$eq]=${encodeURIComponent(slug)}&pagination[pageSize]=1&${humanRightsRelationQuery(lang)}&populate[seo]=*`
   );
   const record = unwrapStrapiCollection<HumanRightRecord>(response)[0];
-  return record ? localizeHumanRight(record, lang) : null;
+  return record ? {
+    ...localizeHumanRight(record, lang),
+    availableLanguages: getTitleLanguages(record),
+    seoTitle: pickLocalizedValue(record.seo || {}, "seoTitle", lang),
+    seoDescription: pickLocalizedValue(record.seo || {}, "seoDescription", lang),
+  } : null;
 }
 
 export async function fetchLegalResources(lang: Lang): Promise<LegalResourceItem[]> {
@@ -1239,10 +1253,10 @@ export async function fetchLegalResources(lang: Lang): Promise<LegalResourceItem
 
 export async function fetchLegalResourceBySlug(lang: Lang, slug: string): Promise<LegalResourceItem | null> {
   const response = await strapiGet<{ data?: unknown }>(
-    `/api/legal-resources?filters[slug][$eq]=${encodeURIComponent(slug)}&pagination[pageSize]=1&${legalResourcesQuery(lang)}`
+    `/api/legal-resources?filters[slug][$eq]=${encodeURIComponent(slug)}&pagination[pageSize]=1&${legalResourcesQuery(lang, true)}`
   );
   const record = unwrapStrapiCollection<LegalResourceRecord>(response)[0];
-  return record ? localizeLegalResource(record, lang) : null;
+  return record ? { ...localizeLegalResource(record, lang), availableLanguages: getTitleLanguages(record) } : null;
 }
 
 export function filterLegalResources(

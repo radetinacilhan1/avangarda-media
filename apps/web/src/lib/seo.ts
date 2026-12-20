@@ -50,18 +50,11 @@ export function buildPageTitle(title: string) {
   return trimmedTitle ? `${trimmedTitle} | ${SITE_TITLE}` : SITE_TITLE;
 }
 
-type LocalizedUrlOptions = {
-  includeLangParam?: boolean;
-};
-
-export function buildLocalizedUrl(pathname: string, lang: Lang, options: LocalizedUrlOptions = {}) {
+export function buildLocalizedUrl(pathname: string, lang: Lang) {
   const normalizedPath = pathname.startsWith("/") ? pathname : `/${pathname}`;
-  const includeLangParam = options.includeLangParam ?? true;
   const [pathWithQuery, hash = ""] = normalizedPath.split("#");
   const [rawPathname, query = ""] = pathWithQuery.split("?");
-  const localizedPathname = includeLangParam
-    ? rawPathname === "/" ? `/${lang}` : `/${lang}${rawPathname}`
-    : rawPathname;
+  const localizedPathname = rawPathname === "/" ? `/${lang}` : `/${lang}${rawPathname}`;
   const params = new URLSearchParams(query);
   params.delete("lang");
   const url = new URL(localizedPathname, SITE_URL);
@@ -72,7 +65,15 @@ export function buildLocalizedUrl(pathname: string, lang: Lang, options: Localiz
 }
 
 export function buildXDefaultUrl(pathname: string) {
-  return buildLocalizedUrl(pathname, "sr", { includeLangParam: false });
+  return buildLocalizedUrl(pathname, "sr");
+}
+
+/** Share one set of alternate links between HTML and the XML sitemap. */
+export function languageAlternates(pathname: string, codes: Lang[] = languages.map(({ code }) => code)) {
+  return Object.fromEntries([
+    ...codes.map((code) => [code, buildLocalizedUrl(pathname, code)]),
+    ["x-default", buildXDefaultUrl(pathname)],
+  ]);
 }
 
 export function getShareImageForPathname(pathname: string) {
@@ -104,6 +105,7 @@ export function buildSeoMetadata({
   image,
   imageDetails,
   availableLanguages,
+  noIndex,
   canonicalLang
 }: {
   lang: Lang;
@@ -112,6 +114,7 @@ export function buildSeoMetadata({
   description?: string;
   image?: string;
   availableLanguages?: Lang[];
+  noIndex?: boolean;
   canonicalLang?: Lang;
   imageDetails?: {
     width: number;
@@ -139,12 +142,10 @@ export function buildSeoMetadata({
     metadataBase: new URL(SITE_URL),
     title,
     description: safeDescription,
+    ...(noIndex ? { robots: { index: false, follow: true } } : {}),
     alternates: {
       canonical,
-      languages: Object.fromEntries([
-        ...(availableLanguages || languages.map(({ code }) => code)).map((code) => [code, buildLocalizedUrl(pathname, code)]),
-        ["x-default", buildXDefaultUrl(pathname)],
-      ]),
+      languages: languageAlternates(pathname, availableLanguages),
     },
     openGraph: {
       title,

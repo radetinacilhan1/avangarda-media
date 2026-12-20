@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { EditorialPhoto } from "@/components/editorial-photo";
 import type { PhotoPlacement } from "@/lib/photo-orientation";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 
 import { PortfolioIcon, type PortfolioIconName } from "@/components/portfolio-icon";
 import { PortfolioTimeline } from "@/components/portfolio-timeline";
@@ -462,7 +462,13 @@ export default async function PersonPortfolioPage({ params, searchParams }: {
   const copy = portfolioCopyByLang[lang];
   const documentaryUiCopy = getDocumentaryUiCopy(lang);
   const [member, documentaries] = await Promise.all([fetchTeamMemberBySlug(params.slug, lang), fetchDocumentaryArchive(lang, true)]);
-  if (!member || !member.portfolioEnabled || !member.isActive) notFound();
+  if (!member || !member.portfolioEnabled || !member.isActive) {
+    // These former portfolio links still have published author pages.
+    if (params.slug === "emir-bihorac" || params.slug === "nemanja-janjic") {
+      permanentRedirect(withLang("/author/" + params.slug, lang));
+    }
+    notFound();
+  }
 
   const articleCards = buildPortfolioArticles(member);
   const documentaryCards = buildPortfolioDocumentaries(member, documentaries, lang);

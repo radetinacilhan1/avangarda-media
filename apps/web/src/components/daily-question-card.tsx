@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-
-import type { Lang } from "@/lib/i18n";
-import { withLang } from "@/lib/i18n";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  confirmedCounts, pollCopy, pollMarks, pollTotals, splitPollAnswer, voteCountLabel,
+  type VoteAnswer, type VoteCounts,
+} from "@/lib/daily-question";
+import { withLang, type Lang } from "@/lib/i18n";
 import styles from "./daily-question-card.module.css";
 
 type DailyQuestionCardData = {
@@ -30,188 +32,211 @@ type DailyQuestionCardProps = {
   lang: Lang;
 };
 
-type VoteAnswer = "A" | "B";
+const endpoint = "/api/daily-question/vote";
 
-type VoteResponse = {
-  data?: {
-    votesA?: number;
-    votesB?: number;
-    percentA?: number;
-    percentB?: number;
-    totalVotes?: number;
-  };
-};
-
-const totalVotesCopy: Record<Lang, string> = {
-  sr: "glasova",
-  en: "votes",
-  tr: "oy",
-  fr: "votes",
-  de: "Stimmen",
-  es: "votos",
-  el: "ψήφοι",
-  ar: "أصوات"
-};
-
-function getVoteStorageKey(question: DailyQuestionCardData) {
-  return `avangarda-daily-question-vote:${question.id ?? question.question}:${question.voteRound ?? 1}`;
+function storedAnswer(key: string): VoteAnswer | null {
+  try {
+    const value = window.localStorage.getItem(key);
+    return value === "A" || value === "B" ? value : null;
+  } catch {
+    return null;
+  }
 }
 
-function calculatePercentages(votesA: number, votesB: number) {
-  const totalVotes = votesA + votesB;
+function Marks({ counts }: { counts: VoteCounts }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [space, setSpace] = useState({ width: 0, gap: 0 });
+  useEffect(() => {
+    const row = ref.current;
+    function measure() {
+      setSpace({ width: row.clientWidth, gap: parseFloat(getComputedStyle(row).columnGap) || 0 });
+    }
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
 
-  return {
-    totalVotes,
-    percentA: totalVotes ? Math.round((votesA / totalVotes) * 100) : 0,
-    percentB: totalVotes ? Math.round((votesB / totalVotes) * 100) : 0
-  };
+  const { count, first } = pollMarks(counts, space.width, space.gap);
+  return (
+    <div ref={ref} className={styles.marks} data-vote-marks="" aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => (
+        <i key={index} className={index < first ? styles.first : undefined}
+          style={{ animationDelay: `${index * Math.min(17, 1000 / count)}ms` }} />
+      ))}
+    </div>
+  );
 }
 
 export function DailyQuestionCard({ question, lang }: DailyQuestionCardProps) {
-  const [hasVoted, setHasVoted] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [results, setResults] = useState(() => {
-    const votesA = Number(question.votesA) || 0;
-    const votesB = Number(question.votesB) || 0;
-    const calculated = calculatePercentages(votesA, votesB);
+  const storageKey = `avangarda-daily-question-vote:${question.id ?? question.question}:${question.voteRound ?? 1}`;
+  return <Poll key={storageKey} question={question} lang={lang} storageKey={storageKey} />;
+}
 
-    return {
-      votesA,
-      votesB,
-      totalVotes: question.totalVotes ?? calculated.totalVotes,
-      percentA: question.percentA ?? calculated.percentA,
-      percentB: question.percentB ?? calculated.percentB
-    };
-  });
-
-  const storageKey = useMemo(() => getVoteStorageKey(question), [question]);
+function Poll({ question, lang, storageKey }: DailyQuestionCardProps & { storageKey: string }) {
+  const copy = pollCopy[lang];
+  const id = useId();
+  const [chosen, setChosen] = useState<VoteAnswer | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const [counts, setCounts] = useState<VoteCounts>(() => ({ votesA: question.votesA, votesB: question.votesB }));
+  const submitting = useRef(false);
+  const confirmed = useRef(false);
+  const returnFocus = useRef<VoteAnswer | null>(null);
+  const choices = useRef<HTMLDivElement>(null);
+  const result = useRef<HTMLDivElement>(null);
+  const showResults = preview || !!chosen;
 
   useEffect(() => {
-    try {
-      const storedValue = window.localStorage.getItem(storageKey);
-      if (storedValue === "A" || storedValue === "B") {
-        setHasVoted(true);
+    const saved = storedAnswer(storageKey);
+    if (saved) setChosen(saved);
+    function sync(event: StorageEvent) {
+      if (event.key === storageKey && (event.newValue === "A" || event.newValue === "B")) {
+        setChosen(event.newValue);
       }
-    } catch {
-      setHasVoted(false);
     }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
   }, [storageKey]);
 
-  async function handleVote(answer: VoteAnswer) {
-    if (hasVoted || isSubmitting || question.isActive === false) return;
+  useEffect(() => {
+    if (!showResults && !pending && returnFocus.current) {
+      choices.current?.querySelector<HTMLButtonElement>(`[data-answer="${returnFocus.current}"]`)?.focus({ preventScroll: true });
+      returnFocus.current = null;
+    }
+  }, [showResults, pending]);
 
-    setIsSubmitting(true);
+  useEffect(() => {
+    if (!showResults) return;
+    if (confirmed.current) {
+      result.current?.focus({ preventScroll: true });
+      return;
+    }
+    const controller = new AbortController();
+    async function refresh() {
+      try {
+        const response = await fetch(endpoint, { method: "GET", cache: "no-store", signal: controller.signal });
+        if (!response.ok) return;
+        const next = confirmedCounts((await response.json()).data, { id: question.id, voteRound: question.voteRound });
+        if (next && !controller.signal.aborted && !confirmed.current) setCounts(next);
+      } catch {
+        // The server-rendered counts are still a valid snapshot of this round.
+      }
+    }
+    void refresh();
+    return () => controller.abort();
+  }, [showResults, question.id, question.voteRound]);
 
+  async function vote(answer: VoteAnswer) {
+    if (showResults || submitting.current || confirmed.current || question.isActive === false) return;
+    const saved = storedAnswer(storageKey);
+    if (saved) {
+      setChosen(saved);
+      return;
+    }
+    submitting.current = true;
+    setPending(true);
+    setError(false);
     try {
-      const res = await fetch("/api/daily-question/vote", {
+      const response = await fetch(endpoint, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ answer })
       });
-
-      if (!res.ok) {
-        throw new Error("Vote request failed");
+      if (!response.ok) throw new Error("Vote failed");
+      const next = confirmedCounts((await response.json()).data, question);
+      if (!next || !(answer === "A" ? next.votesA : next.votesB)) throw new Error("Unconfirmed vote");
+      confirmed.current = true;
+      setCounts(next);
+      setChosen(answer);
+      try {
+        window.localStorage.setItem(storageKey, answer);
+      } catch {
+        // Keep the confirmed choice in memory when storage is unavailable.
       }
-
-      const payload = (await res.json()) as VoteResponse;
-      const nextVotesA = Number(payload.data?.votesA) || 0;
-      const nextVotesB = Number(payload.data?.votesB) || 0;
-      const calculated = calculatePercentages(nextVotesA, nextVotesB);
-
-      setResults({
-        votesA: nextVotesA,
-        votesB: nextVotesB,
-        totalVotes: payload.data?.totalVotes ?? calculated.totalVotes,
-        percentA: payload.data?.percentA ?? calculated.percentA,
-        percentB: payload.data?.percentB ?? calculated.percentB
-      });
-      setHasVoted(true);
-      window.localStorage.setItem(storageKey, answer);
     } catch {
-      const optimisticVotesA = results.votesA + (answer === "A" ? 1 : 0);
-      const optimisticVotesB = results.votesB + (answer === "B" ? 1 : 0);
-      const calculated = calculatePercentages(optimisticVotesA, optimisticVotesB);
-
-      setResults({
-        votesA: optimisticVotesA,
-        votesB: optimisticVotesB,
-        totalVotes: calculated.totalVotes,
-        percentA: calculated.percentA,
-        percentB: calculated.percentB
-      });
-      setHasVoted(true);
-      window.localStorage.setItem(storageKey, answer);
+      returnFocus.current = answer;
+      setError(true);
     } finally {
-      setIsSubmitting(false);
+      submitting.current = false;
+      setPending(false);
     }
   }
 
+  const { total, percentA, percentB } = pollTotals(counts);
+  const answers = ([
+    { key: "A", raw: question.answerA, percent: percentA, votes: counts.votesA },
+    { key: "B", raw: question.answerB, percent: percentB, votes: counts.votesB },
+  ] as const).map(answer => ({ ...answer, ...splitPollAnswer(answer.raw) }));
   const meta = [question.author?.trim(), question.source?.trim()].filter(Boolean).join(" / ");
-  const hasCta = Boolean(question.href && question.ctaLabel?.trim());
 
   return (
-    <section className={`panel daily-question-card ${styles.card}`} aria-label={question.label} aria-busy={isSubmitting}>
-      <div className="daily-question-card__header">
-        <span className="eyebrow">{question.label}</span>
-        {meta ? <span className="daily-question-card__meta">{meta}</span> : null}
+    <section className={styles.frame} data-daily-question="" aria-labelledby={id} aria-busy={pending}>
+      <div className={styles.poll}>
+        <div className={styles.ink} aria-hidden="true" />
+        <div className={styles.ink} aria-hidden="true" />
+        <h2 className={styles.label}>{question.label}</h2>
+        <h3 className={styles.question} id={id}>{question.question}</h3>
+        <div className={styles.stage}>
+          {!showResults && (
+            <div ref={choices} className={styles.choices} role="group" aria-labelledby={id}>
+              {answers.map(({ key, raw, label, detail }) => (
+                <button key={key} type="button" className={styles.answer} data-answer={key}
+                  aria-label={raw} onClick={() => vote(key)} disabled={pending || question.isActive === false}>
+                  {label && <strong>{label}</strong>}
+                  {detail && <span>{detail}</span>}
+                  <i aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+          <div ref={result} id={`${id}-results`} data-vote-results="" hidden={!showResults}
+            tabIndex={-1} role="group" aria-labelledby={id} aria-live="polite">
+            {showResults && (total ? (
+              <>
+                <div className={styles.summary}>
+                  {answers.map(({ key, percent, label, votes }) => (
+                    <div key={key} data-chosen={chosen === key || undefined}>
+                      <bdi dir="ltr">{percent}%</bdi>
+                      <span>{label}{label && " · "}<bdi>{votes}</bdi>
+                        {chosen === key && <i aria-label={copy.selected} role="img">✓</i>}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <Marks counts={counts} />
+                {answers.some(answer => answer.detail) && (
+                  <div className={styles.details}>
+                    {answers.map(({ key, detail }) => <span key={key}>{detail}</span>)}
+                  </div>
+                )}
+              </>
+            ) : <p>{copy.empty}</p>)}
+          </div>
+          {error && !showResults && <p role="alert">{copy.error}</p>}
+          <div className={styles.count}>
+            <span>{voteCountLabel(lang, total)}</span>
+            {!chosen && (
+              <>
+                <i aria-hidden="true" />
+                <button type="button" aria-controls={`${id}-results`} aria-expanded={preview}
+                  disabled={pending} onClick={() => {
+                    if (preview) returnFocus.current = "A";
+                    setPreview(!preview);
+                  }}>
+                  {preview ? copy.back : copy.show}
+                </button>
+              </>
+            )}
+          </div>
+          {meta && <div className={styles.meta}>{meta}</div>}
+          {question.href && question.ctaLabel?.trim() && (
+            <a className={styles.context} href={withLang(question.href, lang)}>{question.ctaLabel}</a>
+          )}
+        </div>
       </div>
-
-      <h3 className="daily-question-card__question">{question.question}</h3>
-
-      {!hasVoted ? (
-        <div className="daily-question-card__actions">
-          <button
-            type="button"
-            className="daily-question-card__option"
-            onClick={() => handleVote("A")}
-            disabled={isSubmitting}
-          >
-            {question.answerA}
-          </button>
-          <button
-            type="button"
-            className="daily-question-card__option"
-            onClick={() => handleVote("B")}
-            disabled={isSubmitting}
-          >
-            {question.answerB}
-          </button>
-        </div>
-      ) : (
-        <div className="daily-question-card__results" aria-live="polite">
-          <div className="daily-question-card__result">
-            <div className="daily-question-card__result-topline">
-              <span>{question.answerA}</span>
-              <strong>{results.percentA}%</strong>
-            </div>
-            <div className="daily-question-card__bar">
-              <span className="daily-question-card__bar-fill" style={{ width: `${results.percentA}%` }} />
-            </div>
-          </div>
-
-          <div className="daily-question-card__result">
-            <div className="daily-question-card__result-topline">
-              <span>{question.answerB}</span>
-              <strong>{results.percentB}%</strong>
-            </div>
-            <div className="daily-question-card__bar">
-              <span className="daily-question-card__bar-fill" style={{ width: `${results.percentB}%` }} />
-            </div>
-          </div>
-
-          <p className="daily-question-card__total">
-            {results.totalVotes} {totalVotesCopy[lang]}
-          </p>
-        </div>
-      )}
-
-      {hasCta ? (
-        <a className="daily-question-card__cta" href={withLang(question.href || "", lang)}>
-          {question.ctaLabel}
-        </a>
-      ) : null}
     </section>
   );
 }

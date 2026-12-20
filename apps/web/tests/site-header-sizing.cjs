@@ -100,3 +100,71 @@ slots.forEach((slot) => slot?.cleanup?.()); fontReady();
 assert.equal(frames.size, 0, "a font promise resolving after unmount cannot schedule work");
 assert.equal(windowEvents.size, 0); assert.equal(fontEvents.size, 0); assert.equal(observers.at(-1).observed.size, 0);
 console.log("site-header-sizing: intrinsic whole-control fit, fractional-width hysteresis, resize convergence, late fonts, language changes and lifecycle cleanup passed");
+
+// Optional local regression with real fonts, localized menus and responsive CSS.
+// HEADER_PORT=3000 node tests/site-header-sizing.cjs --browser
+async function verifyRenderedHeaders() {
+  const { chromium } = require("playwright");
+  const port = Number(process.env.HEADER_PORT || 3000);
+  const origin = new URL("http://127.0.0.1:" + port).origin;
+  const browser = await chromium.launch({ channel: process.env.HEADER_BROWSER, headless: true });
+  try {
+    // 125% Windows display scaling and 125% page zoom on a 1920px screen.
+    const localOnly = route =>
+      new URL(route.request().url()).origin === origin && route.request().method() === "GET"
+        ? route.continue() : route.abort();
+    const page = await browser.newPage({ deviceScaleFactor: 1.25 ** 2, reducedMotion: "reduce" });
+    await page.route("**/*", localOnly);
+    for (const lang of ["es", "sr", "ar", "en", "de", "fr", "el", "tr"]) {
+      await page.setViewportSize({ width: 1216, height: 700 });
+      const response = await page.goto(origin + "/" + lang, { waitUntil: "domcontentloaded", timeout: 90000 });
+      assert.equal(response.status(), 200, lang);
+      const header = page.locator(".site-header");
+      await header.locator('[data-header-compact="false"]').waitFor({ timeout: 15000 });
+      await page.evaluate(() => document.fonts.ready);
+      assert.deepEqual(await header.locator(".brand-lockup text").allTextContents(),
+        ["AVANGARDA", "HUMAN RIGHTS", "RAW AND REAL"]);
+      assert.equal(await header.locator(".brand-lockup").getAttribute("href"), "/" + lang);
+      for (const width of [1519, 1216, 1024, 768, 390, 320, 1216]) {
+        await page.setViewportSize({ width, height: 760 });
+        await page.evaluate(() => new Promise(resolve =>
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
+        const result = await header.evaluate((root, width) => {
+          const rect = selector => root.querySelector(selector).getBoundingClientRect();
+          const logo = rect(".brand-lockup svg");
+          const menu = rect(".mobile-header-action--menu");
+          const nav = rect("[data-desktop-nav]");
+          const field = rect(".header-search__field");
+          const submit = rect(".header-search__button");
+          const overlaps = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left)
+            && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+          if (root.scrollWidth > root.clientWidth + 1 || logo.width <= 0) return "header overflow or missing brand";
+          if (width <= 768) {
+            if (nav.width || !menu.width || overlaps(logo, menu)) return "mobile controls overlap";
+          } else {
+            if (!nav.width || field.width < 140 || !submit.width || menu.width) return "missing desktop control";
+            if (overlaps(logo, nav) || overlaps(nav, field) || overlaps(logo, submit)) return "desktop overlap";
+            if (width >= 1216) {
+              const centers = [logo, nav, field, submit].map(box => box.top + box.height / 2);
+              if (Math.max(...centers) - Math.min(...centers) > 2) return "desktop row wrapped";
+            }
+          }
+          return "OK";
+        }, width);
+        assert.equal(result, "OK", lang + " at " + width + "px — " + result);
+      }
+    }
+    const firstPaint = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 1216, height: 700 } });
+    await firstPaint.route("**/*", localOnly);
+    await firstPaint.goto(origin + "/es");
+    const brand = await firstPaint.locator(".brand-lockup svg").boundingBox();
+    const navigation = await firstPaint.locator("[data-desktop-nav]").boundingBox();
+    assert.ok(Math.abs(brand.y + brand.height / 2 - navigation.y - navigation.height / 2) < 2,
+      "Spanish header must not render below the brand even before hydration");
+    console.log("Header browser checks passed at six widths, eight languages and 125% zoom equivalent.");
+  } finally { await browser.close(); }
+}
+if (process.argv.includes("--browser")) verifyRenderedHeaders().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

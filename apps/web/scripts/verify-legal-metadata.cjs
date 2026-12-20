@@ -46,7 +46,7 @@ async function main() {
     assert.equal(metadata.twitter.description,metadata.description);
     assert.equal(metadata.alternates.canonical,'https://avangarda.media/'+lang+'/pravni-kompas/metadata-test');
     for(const code of langs) assert.equal(metadata.alternates.languages[code],'https://avangarda.media/'+code+'/pravni-kompas/metadata-test');
-    assert.equal(metadata.alternates.languages['x-default'],'https://avangarda.media/pravni-kompas/metadata-test');
+    assert.equal(metadata.alternates.languages['x-default'],metadata.alternates.languages.sr);
   }
   fixture.seo=null;
   for(const lang of langs) {

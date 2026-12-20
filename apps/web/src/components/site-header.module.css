@@ -3,12 +3,12 @@
    large empty gaps. Entire controls wrap only when that row is also too small. */
 @media (min-width: 769px) {
   .inner.inner {
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: clamp(218px, 20.6vw, 264px) minmax(0, 1fr);
     grid-template-areas:
-      "brand topbar"
+      "topbar topbar"
       "brand bottomline";
     align-items: center;
-    gap: 6px 22px;
+    gap: 6px clamp(12px, 7vw - 68px, 22px);
   }
 
   .bottomline.bottomline {
@@ -40,6 +40,10 @@
     min-width: 0;
   }
 
+  .search :global(.header-search__field):placeholder-shown {
+    text-overflow: ellipsis;
+  }
+
   .inner.inner[data-header-compact="true"] {
     grid-template-areas:
       "brand topbar"
@@ -64,5 +68,19 @@
     width: auto;
     max-width: 332px;
     margin: 0;
+  }
+}
+
+/* Use the normal desktop row on first paint. Before the real controls can
+   be measured, reserve a separate row only for narrower screens. */
+@media (min-width: 769px) and (max-width: 1199px) {
+  .inner.inner:not([data-header-compact]) {
+    grid-template-areas:
+      "brand topbar"
+      "bottomline bottomline";
+  }
+
+  .inner:not([data-header-compact]) .bottomline {
+    flex-wrap: wrap;
   }
 }

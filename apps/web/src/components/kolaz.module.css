@@ -1,0 +1,129 @@
+.frame {
+  container: kolaz / inline-size;
+  min-width: 0;
+  --paper: #0b0b0b;
+  --type: #f8f6f1;
+  --quiet: #c4c3bf;
+  --sun: #ffd02b;
+  --rule: #3a3936;
+  --field: #171716;
+  --sans: "Kolaz Inter", Aptos, "Segoe UI", Arial, sans-serif;
+  --mono: "Kolaz Mono", monospace;
+  color: var(--type);
+  font: 400 1rem/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+:global(html[data-theme="light"]) .frame,
+:global(html[data-theme="bordeaux"]) .frame {
+  --paper: var(--background);
+  --type: var(--text-primary);
+  --quiet: var(--text-secondary);
+  --rule: var(--border-strong);
+  --field: var(--surface);
+  --sun: var(--accent);
+}
+.frame :is(a, button, input) { color: inherit; font: inherit; touch-action: manipulation; }
+.frame a { text-decoration: none; }
+.frame :is(button, a):focus-visible { outline: 3px solid var(--sun); outline-offset: 4px; }
+.frame :is(h2, p, ul) { margin: 0; padding: 0; }
+.frame .label {
+  font: 700 .89rem/1.28 var(--sans);
+  letter-spacing: .105em;
+  text-transform: uppercase;
+  color: var(--sun);
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+.label::before { content: ""; flex: 0 0 3px; height: 1.05em; background: currentColor; }
+.sprite { display: block; width: 100%; position: relative; aspect-ratio: 1; background: center / 100% 100% no-repeat; flex: none; }
+
+.note {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 30cqw;
+  isolation: isolate;
+  overflow: hidden;
+  border-block: 1px solid var(--rule);
+  background: var(--paper);
+}
+.copy { position: relative; z-index: 1; width: 67%; padding-block: 1.5rem 1.55rem; padding-inline-start: .15rem; }
+.frame .standfirst {
+  font: 400 clamp(1.75rem,3.9cqw,2.35rem)/1.13 "Kolaz Lora",Georgia,serif;
+  letter-spacing: -.04em;
+  margin: 1.1rem 0 .94rem;
+  text-wrap: balance;
+}
+.standfirst span { display: block; }
+.explain { font-size: 1rem; color: var(--quiet); line-height: 1.5; max-width: 53ch; text-wrap: pretty; letter-spacing: -.012em; }
+.read { display: flex; gap: 1.12rem; align-items: center; margin-top: 1.18rem; flex-wrap: wrap; }
+.read a { position: relative; font-size: .94rem; font-weight: 700; border-bottom: 1px solid var(--sun); padding-bottom: .17rem; }
+.read a::before { content: ""; position: absolute; inset: 100% 0 auto; height: 2px; background: var(--sun); transform: scaleX(0); transform-origin: left; transition: transform .28s; }
+.read a:is(:hover,:focus-visible)::before { transform: scaleX(1); }
+.read a:hover { color: var(--sun); }
+.read span { color: var(--quiet); font: .81rem/1 var(--mono); }
+.eye {
+  width: 34%; aspect-ratio: 1; position: absolute; inset-inline-end: 0; top: 50%;
+  transform: translateY(-50%); pointer-events: none;
+  mask-image: linear-gradient(90deg,transparent 0%,black 12%,black 98%,transparent);
+}
+.eye .sprite { background-image: url("/kolaz/ilustracije/oko.webp"); transition: transform .55s cubic-bezier(.17,.66,.35,1); }
+.note:is(:hover,:focus-within) .sprite { transform: scale(1.045) rotate(-2deg); }
+.eye i { position: absolute; inset: 10% auto 10% 0; width: 2px; background: #ffd02b; opacity: 0; }
+.note:is(:hover,:focus-within) .eye i { animation: scan .94s ease-in-out both; }
+@keyframes scan { 0% { left: 5%; opacity: 0; } 17%,83% { opacity: 1; } 100% { opacity: 0; left: 98%; } }
+
+.topics { padding: .85rem 0 1.65rem; }
+.heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+.heading button { display: flex; align-items: center; gap: .68rem; min-height: 44px; font-size: .885rem; color: var(--quiet); cursor: pointer; border: 0; background: none; padding: 0; }
+.heading button:hover { color: var(--sun); }
+.heading i { position: relative; width: .88rem; height: .88rem; }
+.heading i::before,.heading i::after { content: ""; position: absolute; inset: calc(50% - 1px) 0 auto; height: 2px; background: var(--sun); }
+.heading i::after { transform: rotate(90deg); transition: transform .2s ease; }
+.heading [aria-expanded=true] i::after { transform: none; }
+.covers { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .76rem; }
+.covers .cover { isolation: isolate; display: flex; position: relative; align-items: flex-end; overflow: hidden; aspect-ratio: 1.38; min-width: 0; background: #161616; color: #f8f6f1; }
+.art { z-index: -1; position: absolute; inset: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.art .sprite { width: 102%; top: 6%; transition: transform .4s cubic-bezier(.18,.59,.29,1); }
+.cover[data-art=ekologija] .sprite { top: 10%; }
+.art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg,rgba(0,0,0,.96),rgba(0,0,0,.53) 26%,transparent 61%); }
+.caption {
+  position: relative; display: block;
+  font: 700 clamp(1rem,2.8cqw,1.65rem)/1.1 "Kolaz Oswald",Impact,"Segoe UI",sans-serif;
+  letter-spacing: -.025em; padding: .32rem .6rem .43rem;
+  text-transform: uppercase; margin-block: .2rem .46rem; margin-inline-start: .35rem;
+  overflow-wrap: anywhere; transition: color .24s;
+}
+.caption::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: scaleX(0); transform-origin: left; background: #ffd02b; transition: transform .25s cubic-bezier(.2,.63,.25,1); }
+.cover:is(:hover,:focus-visible) .caption::before { transform: scaleX(1); }
+.cover:is(:hover,:focus-visible) .caption { color: #10100f; }
+.cover:is(:hover,:focus-visible) .sprite { transform: scale(1.068); }
+.directory { padding: 1.15rem 0 .1rem; animation: reveal .24s ease-out; }
+@keyframes reveal { from { opacity: .2; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.finder { display: flex; align-items: center; gap: .73rem; color: var(--sun); border: 1px solid var(--rule); padding: 0 1rem; background: var(--field); }
+.finder:focus-within { outline: 2px solid var(--sun); outline-offset: 2px; }
+.finder input { width: 100%; min-width: 0; background: transparent; border: none; outline: none; color: var(--type); padding: .8rem 0; }
+.finder input::placeholder { color: var(--quiet); }
+.finder output { white-space: nowrap; color: var(--quiet); font: .88rem/1 var(--mono); }
+.directory ul { display: grid; list-style: none; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0 1.7rem; padding-top: .7rem; }
+.directory li { border-bottom: 1px solid var(--rule); }
+.directory a { display: block; padding: .72rem .25rem; transition: color .2s,transform .2s; overflow-wrap: anywhere; }
+.directory a:hover { color: var(--sun); transform: translateX(4px); }
+.directory p { padding: 1rem; }
+.frame:dir(rtl) :is(.caption,.standfirst,.label,.explain) { letter-spacing: normal; line-height: 1.45; }
+.frame:dir(rtl) :is(.caption,.read a)::before { transform-origin: right; }
+.frame:dir(rtl) .directory a:hover { transform: translateX(-4px); }
+.frame:lang(el) .caption { font-family: "Kolaz Inter", Aptos, sans-serif; font-size: min(2.2cqw,1.4rem); }
+@container kolaz (max-width: 740px) {
+  .caption { margin-inline-start: 0; padding-inline: .4rem; }
+  .read { margin-top: .98rem; }
+  .directory ul { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  .frame { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .frame *, .frame *::before, .frame *::after { transition: none !important; animation: none !important; }
+  .frame .sprite, .directory a:hover { transform: none !important; }
+}

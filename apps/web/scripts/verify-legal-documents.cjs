@@ -42,6 +42,7 @@ async function main(){
   assert.equal(documents.sanitizeLegalDocxFilename('Zakon đ / test.docx'),'zakon-d-test.docx');
   const {GET}=load('app/api/legal-resource-download/route.ts');
   const response=await GET(new Request('https://avangarda.media/api/legal-resource-download?slug=current-law&locale=ar&mode=inline'));
+  assert.equal(response.headers.get("Link"),'<https://avangarda.media/api/legal-resource-download?slug=current-law&locale=sr&mode=inline>; rel="canonical"');
   assert.equal(response.status,200);assert.match(response.headers.get('Content-Type'),/wordprocessingml/);assert.match(response.headers.get('Content-Disposition'),/^attachment;.*current-law\.docx/);assert.equal(response.headers.get('X-Content-Type-Options'),'nosniff');
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),responseBytes);
   responseBytes=Buffer.from('PK\u0003\u0004generic zip');await assert.rejects(documents.fetchLegalDocx(docxUrl),/INVALID_DOCX_SIGNATURE/);

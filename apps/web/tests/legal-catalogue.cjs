@@ -90,6 +90,7 @@ async function sourcePaginationTests() {
   let calls = [];
   let responseFor;
   const helpers = load('src/lib/human-rights.ts', (name) => {
+    if (name === '@/lib/article-languages') return {}; // Details only
     if (name === '@/lib/i18n') return { withLang: (url, lang) => `/${lang}${url}` };
     if (name === '@/lib/strapi') return {
       strapiGet: async (url) => { calls.push(url); return responseFor(new URL(url, 'https://cms.avangarda.media')); },

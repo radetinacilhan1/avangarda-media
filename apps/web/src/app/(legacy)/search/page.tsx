@@ -20,6 +20,7 @@ export function generateMetadata({
   return buildSeoMetadata({
     lang,
     pathname: "/search",
+    noIndex: true,
     title: buildPageTitle(t.searchTitlePage),
     description: t.searchCopyPage,
   });

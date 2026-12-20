@@ -247,8 +247,21 @@
 :global(body[data-mobile-menu-open="true"]):has(.overlay) :global(.assistant-widget) { visibility: hidden; pointer-events: none; }
 
 @media (max-width: 768px) {
-  .controls .trigger.trigger { display: grid; place-items: center; width: 48px; min-width: 48px; height: 48px; border-radius: 14px; pointer-events: auto; }
-  .trigger svg { width: 23px; height: 23px; }
+  .controls .trigger.trigger {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    min-width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    pointer-events: auto;
+  }
+  .controls .trigger.trigger:not(:hover, :focus-visible, :active) {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+  .trigger svg { width: 30px; height: 30px; }
 }
 
 @media (max-width: 340px) {

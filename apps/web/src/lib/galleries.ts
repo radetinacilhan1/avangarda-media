@@ -1,4 +1,5 @@
 import { getAuthorNames, localizeArticle, localizeTopic } from "@/lib/content";
+import { getTitleLanguages } from "@/lib/article-languages";
 import type { Lang } from "@/lib/i18n";
 import { orientShareImage, photoRotation, type PhotoPlacement } from "@/lib/photo-orientation";
 import {
@@ -218,6 +219,7 @@ export type GalleryTopic = {
 };
 
 export type GalleryItem = {
+  availableLanguages?: Lang[];
   id: number | string;
   title: string;
   slug: string;
@@ -780,6 +782,7 @@ function normalizeGalleryRecord(record: GalleryRecord, lang: Lang): GalleryItem 
     id: record.id,
     title,
     slug,
+    availableLanguages: getTitleLanguages(record),
     description: getLocalizedValue(record as LocalizedRecord, "description", lang),
     galleryDate: asText(record.galleryDate) || undefined,
     publishedAt: asText(record.publishedAt) || undefined,
@@ -1032,10 +1035,6 @@ export function getGalleryCardTopicLabel(topic: GalleryTopic) {
 
 export function getGalleryCoverImage(gallery: GalleryItem) {
   return gallery.coverImage;
-}
-
-export function getGallerySeoTitle(gallery: GalleryItem) {
-  return gallery.seoTitle || gallery.title;
 }
 
 export function getGallerySeoDescription(gallery: GalleryItem) {

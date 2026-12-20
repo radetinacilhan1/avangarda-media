@@ -8,7 +8,7 @@ import styles from "./site-header.module.css";
 /** Measure complete controls, rather than guessing a breakpoint from language. */
 export function SiteHeaderLayout({ children }: { children: ReactNode }) {
   const innerRef = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(true);
+  const [compact, setCompact] = useState<boolean>();
 
   useEffect(() => {
     const inner = innerRef.current;
@@ -65,5 +65,5 @@ export function SiteHeaderLayout({ children }: { children: ReactNode }) {
     };
   }, [children]);
 
-  return <div ref={innerRef} className={`site-header__inner ${styles.inner}`} data-header-compact={compact ? "true" : "false"}>{children}</div>;
+  return <div ref={innerRef} className={`site-header__inner ${styles.inner}`} data-header-compact={compact?.toString()}>{children}</div>;
 }

@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { articleDisplayDate, getAuthorLabel, localizeArticle, localizeTopic } from "@/lib/content";
-import { fetchPublishedArticles } from "@/lib/editorial";
+import { fetchArchiveArticles } from "@/lib/archive-source";
 import { getFallbackTopicBySlug } from "@/lib/fallback-content";
-import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18n";
+import { getDictionary, getSectionLabel, resolveLang, withLang, type Lang } from "@/lib/i18n";
+import { isDemoContentEnabled } from "@/lib/runtime-content";
 import { buildPageTitle, buildSeoMetadata } from "@/lib/seo";
 import { normalizeSerbianLatinDeep } from "@/lib/serbian-latin";
-import { formatDisplayDate, unwrapStrapiCollection } from "@/lib/strapi";
+import { formatDisplayDate, strapiGet, unwrapStrapiCollection } from "@/lib/strapi";
 
 type Topic = {
   id: number;
@@ -98,23 +101,40 @@ function getTopicPageCopy(lang: ReturnType<typeof resolveLang>) {
             };
 }
 
-export function generateMetadata({
+// Use the same published records for metadata and the visible topic page.
+// A valid topic can be empty, but an unknown slug should return a real 404.
+const fetchTopic = cache(async (slug: string, lang: Lang) => {
+  const articles = (await fetchArchiveArticles(lang))
+    .filter((article) => article.publishedAt &&
+      unwrapStrapiCollection<Topic>(article.topics).some((entry) => entry.slug === slug))
+    .sort((a, b) => Date.parse(b.publishedAt!) - Date.parse(a.publishedAt!) || b.id - a.id)
+    .map((article) => localizeArticle(article as Article, lang));
+  const related = articles.flatMap((article) => unwrapStrapiCollection<Topic>(article.topics))
+    .find((entry) => entry.slug === slug);
+  const topic = related ?? unwrapStrapiCollection<Topic>(await strapiGet(
+    `/api/topics?filters[slug][$eq]=${encodeURIComponent(slug)}&limit=1`
+  )).find(entry => entry.slug === slug) ?? (isDemoContentEnabled() ? getFallbackTopicBySlug(slug) : null);
+  if (!topic) notFound();
+  return { articles, localizedTopic: localizeTopic(topic, lang) };
+});
+
+export async function generateMetadata({
   params,
   searchParams
 }: {
   params: { slug: string };
   searchParams: Record<string, string | string[] | undefined>;
-}): Metadata {
+}): Promise<Metadata> {
   const lang = resolveLang(searchParams.lang);
-  const topic = getFallbackTopicBySlug(params.slug);
-  const localizedTopic = topic ? localizeTopic(topic, lang) : null;
+  const { localizedTopic, articles } = await fetchTopic(params.slug, lang);
   const topicCopy = lang === "sr" ? normalizeSerbianLatinDeep(getTopicPageCopy(lang)) : getTopicPageCopy(lang);
 
   return buildSeoMetadata({
     lang,
     pathname: `/topic/${params.slug}`,
-    title: buildPageTitle(localizedTopic?.name || topicCopy.eyebrow),
-    description: topicCopy.copy
+    title: buildPageTitle(localizedTopic.name || topicCopy.eyebrow),
+    description: `${localizedTopic.name} — ${topicCopy.copy}`,
+    noIndex: !articles.length
   });
 }
 
@@ -128,15 +148,7 @@ export default async function TopicPage({
   const lang = resolveLang(searchParams.lang);
   const t = getDictionary(lang);
   const topicCopy = lang === "sr" ? normalizeSerbianLatinDeep(getTopicPageCopy(lang)) : getTopicPageCopy(lang);
-  const articles = (await fetchPublishedArticles(lang, 240))
-    .filter((article) =>
-      unwrapStrapiCollection<Topic>(article.topics).some((entry) => entry.slug === params.slug)
-    )
-    .map((article) => localizeArticle(article as Article, lang));
-  const topic = articles
-    .flatMap((article) => unwrapStrapiCollection<Topic>(article.topics))
-    .find((entry) => entry.slug === params.slug) || getFallbackTopicBySlug(params.slug);
-  const localizedTopic = topic ? localizeTopic(topic, lang) : null;
+  const { localizedTopic, articles } = await fetchTopic(params.slug, lang);
 
   return (
     <>

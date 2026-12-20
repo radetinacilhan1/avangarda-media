@@ -297,6 +297,11 @@ export function localizeTopic<T extends LocalizedRecord>(topic: T, lang: Lang) {
   }
 
   const translatedName = topic[`name${localizedSuffix[lang]}`];
+  // The legacy Arabic entry for this topic contains a single placeholder.
+  if (lang === "ar" && topic.slug === "geopolitika" &&
+      (!translatedName || String(translatedName).trim().toLowerCase() === "v")) {
+    return { ...topic, name: "الجغرافيا السياسية" };
+  }
 
   return {
     ...topic,

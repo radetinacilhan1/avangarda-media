@@ -31,7 +31,7 @@ import { getDictionary, getLanguageDirection, getSectionLabel, resolveLang, with
 import { fetchHomepageFeaturedDocumentary, getDocumentaryUiCopy } from "@/lib/documentaries";
 import { isDemoContentEnabled } from "@/lib/runtime-content";
 import { buildSeoMetadata } from "@/lib/seo";
-import { getSectionHref, normalizeSectionSlug, PRIMARY_SECTION_SLUGS } from "@/lib/sections";
+import { storyNote } from "@/components/story-note";
 import { fetchShowcaseSections } from "@/lib/showcase-sections";
 import { fetchHomepageSignals } from "@/lib/signals";
 import { fetchHomepageGalleryPreviews } from "@/lib/galleries";
@@ -42,6 +42,7 @@ import { getYouTubeEmbedUrl } from "@/lib/video";
 export const maxDuration = 60;
 
 type Article = {
+  readingTime?: number;
   id: number;
   title: string;
   subtitle?: string;
@@ -390,58 +391,21 @@ function buildAuthorRail(articles: Article[], profiles: Map<string, AuthorProfil
     .filter((author) => author.posts.length);
 }
 
-function buildThemeRail(articles: Article[], lang: ReturnType<typeof resolveLang>) {
-  const themes = new Map<string, { slug: string; title: string; href: string; posts: { id: number; title: string; slug: string }[] }>();
-
-  for (const article of articles) {
-    const articleTopics = unwrapStrapiCollection<TopicRef>(article.topics);
-
-    for (const topic of articleTopics) {
-      const localizedTopic = localizeTopic(topic, lang);
-      if (!localizedTopic.slug || !localizedTopic.name) continue;
-
-      const existing = themes.get(localizedTopic.slug) ?? {
-        slug: localizedTopic.slug,
-        title: localizedTopic.name,
-        href: withLang(`/topic/${localizedTopic.slug}`, lang),
-        posts: []
-      };
-
-      if (!existing.posts.some((post) => post.id === article.id)) {
-        existing.posts.push({ id: article.id, title: article.title, slug: article.slug });
-      }
-
-      themes.set(localizedTopic.slug, existing);
+async function loadHomepageTopics() {
+  const topics = new Map<string, TopicRef>();
+  // Strapi's public topic controller uses flat start/limit and has no total.
+  const limit = 100;
+  for (let start = 0; ; start += limit) {
+    const response = await strapiGet<{ data: unknown[] }>(
+      `/api/topics?sort[0]=name:asc&sort[1]=id:asc&start=${start}&limit=${limit}`
+    );
+    const page = unwrapStrapiCollection<TopicRef>(response?.data);
+    const before = topics.size;
+    for (const topic of page) {
+      if (topic.slug?.trim() && topic.name?.trim()) topics.set(topic.slug, topic);
     }
+    if (page.length < limit || topics.size === before) return Array.from(topics.values());
   }
-
-  if (themes.size) {
-    return Array.from(themes.values())
-      .filter((theme) => theme.posts.length)
-      .slice(0, 4);
-  }
-
-  const fallback = new Map<string, { slug: string; title: string; href: string; posts: { id: number; title: string; slug: string }[] }>();
-
-  for (const article of articles) {
-    const key = normalizeSectionSlug(article.section || "") || "front";
-    const existing = fallback.get(key) ?? {
-      slug: key,
-      title: getSectionLabel(key, lang),
-      href: withLang(getSectionHref(key), lang),
-      posts: []
-    };
-
-    if (!existing.posts.some((post) => post.id === article.id)) {
-      existing.posts.push({ id: article.id, title: article.title, slug: article.slug });
-    }
-
-    fallback.set(key, existing);
-  }
-
-  return Array.from(fallback.values())
-    .filter((theme) => theme.posts.length)
-    .slice(0, 4);
 }
 
 function mergeUniqueArticles(primary: Article[], fallback: Article[], limit: number) {
@@ -523,24 +487,6 @@ function buildSignalItems(articles: Article[], lang: ReturnType<typeof resolveLa
       };
     })
     .filter((item) => item.text);
-}
-
-function getTopicStripFallbackHeadline(lang: ReturnType<typeof resolveLang>) {
-  return lang === "en"
-    ? "Open the topic"
-    : lang === "tr"
-      ? "Temayı aç"
-      : lang === "fr"
-        ? "Ouvrir le thème"
-        : lang === "de"
-          ? "Thema öffnen"
-          : lang === "es"
-            ? "Abrir tema"
-            : lang === "el"
-              ? "Άνοιγμα θέματος"
-              : lang === "ar"
-                ? "افتح الموضوع"
-          : "Otvori temu";
 }
 
 function getDefaultHomepageEditorialCards(lang: ReturnType<typeof resolveLang>): Array<{
@@ -787,7 +733,6 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
   const t = getDictionary(lang);
   const demoContentEnabled = isDemoContentEnabled();
   const unavailableCopy = getCmsUnavailableCopy(lang);
-  const topicStripFallbackHeadline = getTopicStripFallbackHeadline(lang);
   const statsLocale =
     lang === "en" ? "en-GB" :
     lang === "tr" ? "tr-TR" :
@@ -816,7 +761,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
       ),
       safelyLoadHomepageModule(
         "topics",
-        strapiGet<{ data: unknown[] }>("/api/topics?sort=name:asc&pagination[pageSize]=24"),
+        loadHomepageTopics(),
         null
       ),
       safelyLoadHomepageModule(
@@ -887,7 +832,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
       ? (publishedArticlesResult.articles as Article[])
       : [];
   const hasCmsLatestItems = latestItemsSource.length > 0;
-  const cmsTopicsSource = unwrapStrapiCollection<TopicRef>(topicsRes?.data).map((topic) => localizeTopic(topic, lang));
+  const cmsTopicsSource = (topicsRes ?? []).map((topic) => localizeTopic(topic, lang));
   const cmsTopics = cmsTopicsSource.length ? cmsTopicsSource : hasCmsLatestItems ? [] : fallbackTopicItems;
   const latestItems = latestItemsSource.length ? latestItemsSource : fallbackLatestItems;
   const topReadArticlesSource = unwrapStrapiCollection<Article>(topReadRes?.data).map((item) => localizeArticle(item, lang));
@@ -930,6 +875,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
       : latestItems);
   const hero = heroSourceItems[0] || null;
   const heroSlides = heroSourceItems.slice(0, 5).map((item) => ({
+    note: storyNote(item, lang),
     id: item.id,
     href: withLang(`/a/${item.slug}`, lang),
     title: item.title,
@@ -967,8 +913,6 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     : hasCmsLatestItems
       ? []
       : buildAuthorRail(fallbackLatestItems, authorProfileLookup);
-  const themeRail = buildThemeRail(latestItems, lang);
-  const sectionSet = Array.from(new Set(latestItems.map((item) => item.section).filter(Boolean))).slice(0, 4);
   const signalItems = buildSignalItems(latestItems, lang);
   const finalSignalItems = signalItems.length ? signalItems : hasCmsLatestItems ? [] : buildSignalItems(fallbackLatestItems, lang);
   const currentItems = hasCmsLatestItems
@@ -987,35 +931,11 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     galleryPreviews.length
   );
   const hasImpactMetrics = Object.values(impactMetrics).some((value) => value !== null);
-  const topicStripItems = cmsTopics.length
-    ? cmsTopics
-        .filter((topic) => topic.slug && topic.name)
-        .map((topic) => ({
-          id: topic.id,
-          label: topic.name,
-          href: withLang(`/topic/${topic.slug}`, lang),
-          headline: topicStripFallbackHeadline
-        }))
-    : themeRail.length
-      ? themeRail.map((theme) => ({
-          id: theme.slug,
-          label: theme.title,
-          href: theme.href,
-          headline: topicStripFallbackHeadline
-        }))
-    : sectionSet.length
-      ? sectionSet.map((section) => ({
-          id: section,
-          label: getSectionLabel(section, lang),
-          href: withLang(getSectionHref(section), lang),
-          headline: topicStripFallbackHeadline
-        }))
-      : PRIMARY_SECTION_SLUGS.map((section) => ({
-            id: section,
-            label: getSectionLabel(section, lang),
-            href: withLang(getSectionHref(section), lang),
-            headline: topicStripFallbackHeadline
-          }));
+  const topicStripItems = cmsTopics.filter(topic => topic.slug && topic.name).map(topic => ({
+    slug: topic.slug,
+    name: topic.name,
+    href: withLang(`/topic/${topic.slug}`, lang)
+  }));
 
   const authorLabel =
     lang === "en" ? "Authors" :
@@ -1054,42 +974,6 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     lang === "el" ? "Τα πιο διαβασμένα" :
     lang === "ar" ? "الأكثر قراءة" :
     "Najčitanije";
-  const topicStripAriaLabel =
-    lang === "en" ? "Theme navigation" :
-    lang === "tr" ? "Tema gezintisi" :
-    lang === "fr" ? "Navigation des thèmes" :
-    lang === "de" ? "Themennavigation" :
-    lang === "es" ? "Navegación de temas" :
-    lang === "el" ? "Πλοήγηση θεμάτων" :
-    lang === "ar" ? "التنقل بين الموضوعات" :
-    "Navigacija kroz teme";
-  const topicStripControlsLabel =
-    lang === "en" ? "Theme navigation controls" :
-    lang === "tr" ? "Tema gezinme kontrolleri" :
-    lang === "fr" ? "Contrôles de navigation des thèmes" :
-    lang === "de" ? "Steuerung der Themennavigation" :
-    lang === "es" ? "Controles de navegación de temas" :
-    lang === "el" ? "Στοιχεία πλοήγησης θεμάτων" :
-    lang === "ar" ? "عناصر التحكم في التنقل بين الموضوعات" :
-    "Kontrole za navigaciju kroz teme";
-  const topicStripPreviousLabel =
-    lang === "en" ? "Previous themes" :
-    lang === "tr" ? "Önceki temalar" :
-    lang === "fr" ? "Thèmes précédents" :
-    lang === "de" ? "Vorherige Themen" :
-    lang === "es" ? "Temas anteriores" :
-    lang === "el" ? "Προηγούμενα θέματα" :
-    lang === "ar" ? "الموضوعات السابقة" :
-    "Prethodne teme";
-  const topicStripNextLabel =
-    lang === "en" ? "Next themes" :
-    lang === "tr" ? "Sonraki temalar" :
-    lang === "fr" ? "Thèmes suivants" :
-    lang === "de" ? "Nächste Themen" :
-    lang === "es" ? "Temas siguientes" :
-    lang === "el" ? "Επόμενα θέματα" :
-    lang === "ar" ? "الموضوعات التالية" :
-    "Sledeće teme";
   const defaultSignalCta =
     lang === "en" ? "Read context" :
     lang === "tr" ? "Baglami oku" :
@@ -1367,33 +1251,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
               searchHref={withLang("/search", lang)}
             />
 
-              {hero ? (
-                <section className="editorial-statement">
-                  <div className="editorial-statement__panel">
-                    <div className="editorial-statement__heading">
-                      <span className="eyebrow">{t.editorialStatementEyebrow}</span>
-                    </div>
-
-                    <div className="editorial-statement__body">
-                      <p className="editorial-statement__copy">{t.editorialStatementCopy}</p>
-                      <a className="editorial-statement__link" href={withLang(`/a/${hero.slug}`, lang)}>
-                        {t.editorialStatementLink}
-                      </a>
-                    </div>
-                  </div>
-                </section>
-              ) : null}
-
-              <HomeTopicStrip
-                lang={lang}
-                label={themesLabel}
-                items={topicStripItems}
-                dir={dir}
-                ariaLabel={topicStripAriaLabel}
-                controlsLabel={topicStripControlsLabel}
-                previousLabel={topicStripPreviousLabel}
-                nextLabel={topicStripNextLabel}
-              />
+              <HomeTopicStrip lang={lang} label={themesLabel} items={topicStripItems} />
 
               {finalDailyQuestion ? (
                 <div className="hero-grid__poll-slot">

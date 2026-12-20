@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import { fetchLegalResourceBySlug } from "@/lib/human-rights";
 import type { Lang } from "@/lib/i18n";
+import { SITE_URL } from "@/lib/seo";
 import {
   fetchLegalPdf,
   fetchLegalDocx,
@@ -81,6 +82,10 @@ export async function GET(request: Request) {
       return noStoreJson("OFFICIAL_DOCUMENT_CHANGED", 502);
     const filename = (isDocx ? sanitizeLegalDocxFilename : sanitizeLegalPdfFilename)(item.slug || item.fileLabel || item.title);
     const servedDisposition = isDocx ? "attachment" : disposition;
+    // The verified original is also the final destination of the inline redirect.
+    const canonical = source.kind === "verified-pdf"
+      ? source.url
+      : `${SITE_URL}/api/legal-resource-download?slug=${slug}&locale=sr&mode=inline`;
 
     return new Response(document.bytes, {
       status: 200,
@@ -90,6 +95,7 @@ export async function GET(request: Request) {
         "Content-Disposition": `${servedDisposition}; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
         "Content-Length": String(document.bytes.byteLength),
         "Content-Type": document.contentType,
+        Link: `<${canonical}>; rel="canonical"`,
         "X-Content-Type-Options": "nosniff",
         "Vercel-CDN-Cache-Control": "no-store",
       },

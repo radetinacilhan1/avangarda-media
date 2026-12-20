@@ -135,6 +135,9 @@ export async function generateMetadata({
   return buildSeoMetadata({
     lang,
     pathname: `/pravni-kompas/${params.slug}`,
+    availableLanguages: item?.availableLanguages,
+    noIndex: !item,
+    canonicalLang: item?.availableLanguages?.includes(lang) === false ? "sr" : lang,
     title: item?.seoTitle || buildPageTitle(item?.title || copy.legalCompassLabel),
     description: item?.seoDescription || item?.shortDescription || seo.description,
   });

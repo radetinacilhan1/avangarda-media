@@ -72,6 +72,24 @@ function isNativeLocalizedRoute(pathname: string) {
   return pathname === "/" || pathname === "/provera-cinjenica" || /^\/(?:a|people|topic|section|provera-cinjenica)\/[^/]+$/.test(pathname);
 }
 
+// Only public pages have a language prefix. Leave files and unknown paths alone.
+const legacyPage = /^\/(?:about|archive|author|contact|contribute|cookie-policy|dokumentarci|editorial-principle|front|galerije|help|impresum|interaktivno|kontra|ljudska-prava|mapa|o-nama|odjek|people|podrzi|pravni-kompas|privacy-policy|search|sistem|teren|terms-of-use|tisina|topics|vesti)(?:\/|$)/;
+
+// Old public links whose published Strapi records use different slugs.
+const movedPages = new Map([
+  ["/a/mi-pripadamo-prirodi", "/a/mi-pripadamo-prirodi."],
+  ["/topic/ekologija", "/topic/topic-1"],
+  ["/topic/rad-i-ekonomija", "/topic/topic-3"],
+  ["/topic/identitet", "/topic/topic-5"],
+  ["/topic/drustvo", "/topic/topic-7"],
+]);
+
+function canonicalPage(pathname: string) {
+  const author = pathname.match(/^\/author\/([^/]+)\/?$/);
+  if (author) return "/author/" + canonicalAuthorSlug(author[1]);
+  return movedPages.get(pathname) ?? pathname;
+}
+
 export function middleware(request: NextRequest) {
   if (request.nextUrl.pathname === "/api" || request.nextUrl.pathname.startsWith("/api/")) {
     return applySecurityHeaders(NextResponse.next());
@@ -82,25 +100,26 @@ export function middleware(request: NextRequest) {
   const url = request.nextUrl.clone();
   const requestHeaders = new Headers(request.headers);
 
-  const authorMatch = (prefixedPath?.internalPathname || url.pathname).match(/^\/author\/([^/]+)\/?$/);
-  const authorTarget = authorMatch && canonicalAuthorSlug(authorMatch[1]);
-  if (authorMatch && authorTarget !== authorMatch[1]) {
-    url.pathname = `/${resolvedLang}/author/${authorTarget}`;
+  const page = prefixedPath?.internalPathname ?? url.pathname;
+  const target = canonicalPage(page);
+  const queryLang = url.searchParams.get("lang");
+  const publicPage = isNativeLocalizedRoute(page) || legacyPage.test(page);
+  // A proxy can pass a localized rewrite back through this middleware. Its
+  // internal path and language already correspond to the visible public URL.
+  const rewritten = !prefixedPath && isLang(queryLang) && legacyPage.test(page) &&
+    request.headers.get("x-avangarda-pathname") === page && request.headers.get("x-avangarda-lang") === queryLang;
+  if (publicPage && !rewritten && (!prefixedPath || target !== page || isLang(queryLang))) {
+    const negotiate = !prefixedPath && !isLang(queryLang);
+    const personalized = negotiate && (isLang(request.cookies.get(LANGUAGE_COOKIE_NAME)?.value) ||
+      Boolean(resolvePreferredLanguageFromBrowser(getRequestedBrowserLanguages(request))));
+    url.pathname = "/" + resolvedLang + (target === "/" ? "" : target);
     url.searchParams.delete("lang");
-    const response = annotateResolvedLanguage(NextResponse.redirect(url, 308), resolvedLang);
-    if (!prefixedPath && !isLang(request.nextUrl.searchParams.get("lang"))) {
+    const response = annotateResolvedLanguage(NextResponse.redirect(url, personalized ? 307 : 308), resolvedLang);
+    if (negotiate) {
       response.headers.append("Vary", "Accept-Language, Cookie");
+      response.headers.set("Cache-Control", "private, no-store");
     }
-    return applySecurityHeaders(response);
-  }
-
-  if (request.nextUrl.pathname === "/") {
-    url.pathname = `/${resolvedLang}`;
-    url.searchParams.delete("lang");
-
-    const response = annotateResolvedLanguage(NextResponse.redirect(url), resolvedLang);
-    response.headers.append("Vary", "Accept-Language, Cookie");
-    response.headers.set("x-avangarda-pathname", "/");
+    response.headers.set("x-avangarda-pathname", target);
     return applySecurityHeaders(response);
   }
 
@@ -124,14 +143,6 @@ export function middleware(request: NextRequest) {
     return applySecurityHeaders(response);
   }
 
-  const queryLang = request.nextUrl.searchParams.get("lang");
-  if (isNativeLocalizedRoute(request.nextUrl.pathname)) {
-    url.pathname = `/${resolvedLang}${request.nextUrl.pathname}`;
-    url.searchParams.delete("lang");
-    const response = annotateResolvedLanguage(NextResponse.redirect(url, isLang(queryLang) ? 308 : 307), resolvedLang);
-    if (!isLang(queryLang)) response.headers.append("Vary", "Accept-Language, Cookie");
-    return applySecurityHeaders(response);
-  }
   const needsRewrite = !isLang(queryLang);
 
   requestHeaders.set("x-avangarda-lang", resolvedLang);

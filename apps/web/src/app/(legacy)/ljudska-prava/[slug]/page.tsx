@@ -56,8 +56,11 @@ export async function generateMetadata({
   return buildSeoMetadata({
     lang,
     pathname: `/ljudska-prava/${params.slug}`,
-    title: buildPageTitle(item?.title || copy.humanRightsLabel),
-    description: item?.shortDescription || seo.description,
+    availableLanguages: item?.availableLanguages,
+    noIndex: !item,
+    canonicalLang: item?.availableLanguages?.includes(lang) === false ? "sr" : lang,
+    title: item?.seoTitle || buildPageTitle(item?.title || copy.humanRightsLabel),
+    description: item?.seoDescription || item?.shortDescription || seo.description,
   });
 }
 

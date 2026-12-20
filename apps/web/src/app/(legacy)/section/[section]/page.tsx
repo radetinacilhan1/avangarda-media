@@ -11,7 +11,7 @@ import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18
 import { buildPageTitle, buildSeoMetadata, getSeoDescription } from "@/lib/seo";
 import { getHeaderSectionNavKey, getSectionHref, isPrimarySectionSlug, normalizeSectionSlug } from "@/lib/sections";
 import { fetchAnalysisSignals } from "@/lib/signals";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { formatDisplayDate } from "@/lib/strapi";
 
 type Article = {
@@ -42,6 +42,7 @@ export function generateMetadata({
 }): Metadata {
   const lang = resolveLang(searchParams.lang);
   const section = normalizeSectionSlug(params.section);
+  if (!isPrimarySectionSlug(section)) notFound();
 
   return buildSeoMetadata({
     lang,
@@ -62,6 +63,7 @@ export default async function SectionPage({
   const t = getDictionary(lang);
   const requestedSection = params.section;
   const section = normalizeSectionSlug(requestedSection);
+  if (!isPrimarySectionSlug(section)) notFound();
 
   if (requestedSection !== section && isPrimarySectionSlug(section)) {
     redirect(withLang(getSectionHref(section), lang));

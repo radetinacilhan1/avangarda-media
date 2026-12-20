@@ -11,7 +11,6 @@ import {
   getGalleryCopy,
   getGallerySeoDescription,
   getGallerySeoImage,
-  getGallerySeoTitle,
 } from "@/lib/galleries";
 import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18n";
 import { buildPageTitle, buildSeoMetadata, SITE_OG_IMAGE } from "@/lib/seo";
@@ -41,7 +40,9 @@ export async function generateMetadata({
   return buildSeoMetadata({
     lang,
     pathname: `/galerije/${params.slug}`,
-    title: buildPageTitle(getGallerySeoTitle(gallery)),
+    availableLanguages: gallery.availableLanguages,
+    canonicalLang: gallery.availableLanguages?.includes(lang) === false ? "sr" : lang,
+    title: gallery.seoTitle || buildPageTitle(gallery.title),
     description: getGallerySeoDescription(gallery),
     image: getGallerySeoImage(gallery) || SITE_OG_IMAGE,
   });

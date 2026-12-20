@@ -7,9 +7,10 @@ import { ChevronIcon } from "@/components/chevron-icon";
 import type { Lang } from "@/lib/i18n";
 import styles from "./home-hero-showcase.module.css";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 type HeroSlide = {
+  note?: ReactNode;
   id: number;
   href: string;
   title: string;
@@ -305,6 +306,7 @@ export function HomeHeroShowcase({
   }
 
   return (
+    <>
     <article
       className={`panel panel--hero panel--hero-showcase ${styles.showcase}`}
       ref={showcaseRef}
@@ -464,5 +466,16 @@ export function HomeHeroShowcase({
         </div>
       </div>
     </article>
+    {activeSlide.note && (
+      <div className={styles.noteSlot}
+        onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
+        onPointerLeave={() => setHovered(false)}
+        onFocusCapture={() => setFocused(true)}
+        onBlurCapture={() => setFocused(false)}
+      >
+        {activeSlide.note}
+      </div>
+    )}
+    </>
   );
 }
