@@ -5,6 +5,7 @@ const { backfillTopicNameTranslations } = require("./topic-name-translations");
 const { installArticleDocumentValidation, configureArticleDocumentFields } = require("./article-documents");
 const { installHeadlineSelection, initializeHeadlineSelection } = require("./headline-selection");
 const { configureHeadlineAdminLayout } = require("./headline-admin-layout");
+const { configurePublicationNote } = require("./publication-note-layout");
 const { installFactCheckWorkflow } = require("./fact-check-workflow");
 const { installEditorialBodyLimit } = require("./editorial-body-limit");
 const { installGalleryValidation } = require("./gallery-validation");
@@ -446,6 +447,7 @@ module.exports = {
       await configureArticleDocumentFields(strapi);
       await applyAvangardaAdminLayouts(strapi);
       await configureHeadlineAdminLayout(strapi);
+      await configurePublicationNote(strapi);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       strapi.log.error(`[avangarda-admin-layout-v1] Layout bootstrap failed without stopping Strapi: ${message}`);

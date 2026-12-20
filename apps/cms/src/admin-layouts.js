@@ -18,7 +18,7 @@ const LANGUAGE_LABELS = {
 
 const PRIMARY_FIELDS = {
   "api::article.article": [
-    "title", "subtitle", "slug", "editorialDate", "content", "documents",
+    "title", "subtitle", "slug", "editorialDate", "content", "publicationNote", "documents",
     "cover", "coverMeta", "imageCredits", "bodyImages", "audioEmbedUrl", "videoEmbedUrl",
     "authors", "topics", "tags", "editorialDirection", "locations", "relatedArticles", "relatedGalleries",
   ],
@@ -114,6 +114,7 @@ const LIST_FIELDS = {
 };
 
 const FIELD_LABELS = {
+  publicationNote: "Zašto ovo objavljujemo",
   documents: "Dokumenti uz tekst", linkLabel: "Tekst linka",
   title: "Naslov", subtitle: "Podnaslov", fullName: "Ime i prezime", name: "Naziv", slug: "Adresa stranice (slug)",
   content: "Glavni sadržaj", body: "Glavni sadržaj", shortDescription: "Kratak opis", description: "Opis",

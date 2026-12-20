@@ -1,0 +1,68 @@
+{
+  "collectionName": "components_editorial_publication_notes",
+  "info": {
+    "displayName": "Zašto ovo objavljujemo",
+    "description": "Javna beleška uz članak sa opcionom ilustracijom."
+  },
+  "attributes": {
+    "isVisible": {
+      "type": "boolean",
+      "default": true
+    },
+    "illustration": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": [
+        "images"
+      ]
+    },
+    "lead": {
+      "type": "text"
+    },
+    "explanation": {
+      "type": "text"
+    },
+    "lead_en": {
+      "type": "text"
+    },
+    "explanation_en": {
+      "type": "text"
+    },
+    "lead_tr": {
+      "type": "text"
+    },
+    "explanation_tr": {
+      "type": "text"
+    },
+    "lead_fr": {
+      "type": "text"
+    },
+    "explanation_fr": {
+      "type": "text"
+    },
+    "lead_de": {
+      "type": "text"
+    },
+    "explanation_de": {
+      "type": "text"
+    },
+    "lead_es": {
+      "type": "text"
+    },
+    "explanation_es": {
+      "type": "text"
+    },
+    "lead_el": {
+      "type": "text"
+    },
+    "explanation_el": {
+      "type": "text"
+    },
+    "lead_ar": {
+      "type": "text"
+    },
+    "explanation_ar": {
+      "type": "text"
+    }
+  }
+}

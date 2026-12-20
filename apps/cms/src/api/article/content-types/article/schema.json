@@ -251,7 +251,14 @@
       "type": "string"
     },
     "editorNote": {
-      "type": "text"
+      "type": "text",
+      "private": true,
+      "searchable": false
+    },
+    "publicationNote": {
+      "type": "component",
+      "component": "editorial.publication-note",
+      "repeatable": false
     },
     "distributionNote": {
       "type": "text"

@@ -527,7 +527,8 @@ export interface ApiArticleArticle extends Schema.CollectionType {
       'manyToOne',
       'api::editorial-direction.editorial-direction'
     >;
-    editorNote: Attribute.Text;
+    editorNote: Attribute.Text & Attribute.Private;
+    publicationNote: Attribute.Component<'editorial.publication-note'>;
     focus: Attribute.String;
     imageCredits: Attribute.Component<'shared.article-image-credit', true>;
     locations: Attribute.Relation<

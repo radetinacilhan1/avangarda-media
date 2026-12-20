@@ -1,5 +1,30 @@
 import type { Attribute, Schema } from '@strapi/strapi';
 
+export interface EditorialPublicationNote extends Schema.Component {
+  collectionName: 'components_editorial_publication_notes';
+  info: { displayName: 'Zašto ovo objavljujemo'; description: 'Javna beleška uz članak sa opcionom ilustracijom.' };
+  attributes: {
+    isVisible: Attribute.Boolean & Attribute.DefaultTo<true>;
+    illustration: Attribute.Media<'images'>;
+    lead: Attribute.Text;
+    explanation: Attribute.Text;
+    lead_en: Attribute.Text;
+    explanation_en: Attribute.Text;
+    lead_tr: Attribute.Text;
+    explanation_tr: Attribute.Text;
+    lead_fr: Attribute.Text;
+    explanation_fr: Attribute.Text;
+    lead_de: Attribute.Text;
+    explanation_de: Attribute.Text;
+    lead_es: Attribute.Text;
+    explanation_es: Attribute.Text;
+    lead_el: Attribute.Text;
+    explanation_el: Attribute.Text;
+    lead_ar: Attribute.Text;
+    explanation_ar: Attribute.Text;
+  };
+}
+
 export interface SharedArticleDocument extends Schema.Component {
   collectionName: 'components_shared_article_documents';
   info: { displayName: 'Dokument uz tekst'; description: 'PDF do 15 MB iz Media Library. Dokument se otvara tek na zahtev čitaoca.' };
@@ -380,6 +405,7 @@ export interface SharedSocial extends Schema.Component {
 declare module '@strapi/types' {
   export module Shared {
     export interface Components {
+      'editorial.publication-note': EditorialPublicationNote;
       'people.custom-section': PeopleCustomSection;
       'people.portfolio-entry': PeoplePortfolioEntry;
       'people.portfolio-tag': PeoplePortfolioTag;

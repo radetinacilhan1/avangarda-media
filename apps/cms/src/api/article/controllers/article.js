@@ -5,7 +5,7 @@ const { coalescePublicRead } = require("../../../public-read-coalescing");
 
 const publicArticle = (article) => {
   if (!article) return article;
-  const { homepagePlacement, ...data } = article;
+  const { homepagePlacement, editorNote, ...data } = article;
   return data;
 };
 
