@@ -13,12 +13,14 @@ function loadSource(filename, extraExports = "") {
   const mod = { exports: {} };
   loaded.set(resolved, mod);
   const nativeRequire = Module.createRequire(resolved);
-  const localRequire = (id) => id.startsWith("@/")
-    ? loadSource(path.join(root, "src", `${id.slice(2)}.ts`))
-    : nativeRequire(id);
+  const localRequire = (id) => {
+    if (id.endsWith(".module.css")) return new Proxy({}, { get: (_, key) => key === "__esModule" ? false : key });
+    if (id.startsWith("@/")) return loadSource(path.join(root, "src", `${id.slice(2)}.ts`));
+    return nativeRequire(id);
+  };
   const source = fs.readFileSync(resolved, "utf8") + extraExports;
   const result = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
     fileName: resolved,
   });
   new Function("require", "module", "exports", "__filename", "__dirname", result.outputText)(
@@ -144,3 +146,48 @@ const {readerPageCopy} = loadSource(path.join(root,'src/lib/reader-page-copy.ts'
 assert.equal(Object.keys(readerPageCopy).length,8);
 for (const copy of Object.values(readerPageCopy)) assert.ok(copy.empty && copy.archive && copy.search);
 console.log('PASS: translated, partial and fallback article canonical/hreflang; eight reader dictionaries.');
+
+const { storyNote } = loadSource(path.join(root, 'src/components/story-note.tsx'));
+const { renderToStaticMarkup } = require('react-dom/server');
+const story = { title: 'Naslov', slug: 'naslov', publishedAt: '2026-12-01', readingTime: 7, editorNote: 'PRIVATE_SENTINEL' };
+const fields = {
+  isVisible: true, lead: 'Uvod\nDrugi red', explanation: 'Objašnjenje',
+  illustration: { data: { attributes: {
+    url: 'https://example.test/original.webp', alternativeText: 'Ilustracija', formats: { medium: { url: 'https://example.test/medium.webp' } },
+  } } },
+};
+const render = (publicationNote, lang = 'sr', placement = 'home', overrides = {}) =>
+  renderToStaticMarkup(storyNote({ ...story, ...overrides, publicationNote }, lang, placement));
+assert.equal(render(null), '');
+assert.equal(render({ ...fields, isVisible: false }), '');
+assert.equal(render({ ...fields, isVisible: undefined }), '');
+assert.equal(render({ ...fields, lead: ' ', explanation: '' }), '');
+assert.equal(render(fields, 'sr', 'article', { publishedAt: null }), '');
+const home = render(fields);
+assert.match(home, /Uvod\nDrugi red/);
+assert.match(home, /Objašnjenje/);
+assert.match(home, /medium\.webp/);
+assert.match(home, /alt="Ilustracija"/);
+assert.match(home, /href="\/sr\/a\/naslov"/);
+assert.match(home, /7 min čitanja/);
+assert.doesNotMatch(home, /PRIVATE_SENTINEL/);
+const article = render({ data: { attributes: fields } }, 'sr', 'article');
+assert.match(article, /Objašnjenje/);
+assert.match(article, /medium\.webp/);
+assert.doesNotMatch(article, /href=|min čitanja|PRIVATE_SENTINEL/);
+for (const code of ['en', 'tr', 'es', 'fr', 'de', 'ar', 'el']) {
+  const translatedNote = render({ ...fields, ['lead_' + code]: 'Intro ' + code, ['explanation_' + code]: 'Body ' + code }, code);
+  assert(translatedNote.includes('Intro ' + code) && translatedNote.includes('Body ' + code));
+  assert(translatedNote.includes('/' + code + '/a/naslov'));
+  assert.doesNotMatch(translatedNote, /Uvod|Objašnjenje|PRIVATE_SENTINEL/);
+  assert.match(render(fields, code), /Objašnjenje/);
+  assert.doesNotMatch(render({ ...fields, ['lead_' + code]: 'Intro' }, code), /Objašnjenje/);
+}
+const textOnly = render({ isVisible: true, explanation: '<strong>Tekst</strong>' });
+assert.match(textOnly, /&lt;strong&gt;Tekst/);
+assert.doesNotMatch(textOnly, /<img|<strong>/);
+const surveillance = { slug: 'ako-nemate-sta-da-krijete-zasto-vas-nadziru' };
+assert.match(render(null, 'sr', 'home', surveillance), /U tekstu ste anonimni/);
+assert.equal(render({ isVisible: false }, 'sr', 'home', surveillance), '');
+assert.doesNotMatch(render(fields, 'sr', 'home', surveillance), /U tekstu ste anonimni|class="eye"/);
+console.log('PASS: public notes, visibility, translations, illustration, approved fallback, article placement and internal note exclusion.');

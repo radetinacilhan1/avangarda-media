@@ -1,4 +1,6 @@
 import { ArticleFacts } from "@/components/article-facts";
+import { storyNote } from "@/components/story-note";
+import { PUBLICATION_NOTE_POPULATE } from "@/lib/editorial";
 import { MostReadList } from "@/components/most-read-list";
 import { mostReadQuery, rankMostReadArticles } from "@/lib/most-read";
 import { articleLocations, articleReadingTime } from "@/lib/article-metadata";
@@ -84,7 +86,7 @@ type Article = {
   focus?: string;
   style?: string;
   viewCount?: number;
-  editorNote?: string;
+  publicationNote?: unknown;
   videoEmbedUrl?: string;
   authors?: unknown;
   locations?: unknown;
@@ -135,6 +137,7 @@ const ARTICLE_DETAIL_POPULATE_QUERY = [
   "populate[documents][populate][0]=pdfFile",
   "populate[cta]=*",
   "populate[seo]=*",
+  PUBLICATION_NOTE_POPULATE,
   "populate[topics]=*",
   ...["slug", "name", "name_en", "name_tr", "name_fr", "name_de", "name_es", "name_el", "name_ar", "latitude", "longitude", "active"].map((field, index) => `populate[locations][fields][${index}]=${field}`),
   "populate[relatedArticles][populate][authors][populate][0]=photo",
@@ -323,7 +326,6 @@ export default async function ArticlePage({
   const displayDate = articleDisplayDate(item);
   const locations = articleLocations(item.locations, lang);
   const readingTime = articleReadingTime(item.readingTime, lang);
-  const editorialNote = item.editorNote?.trim();
   const authors = unwrapStrapiCollection<Author>(item.authors);
   const leadAuthor = authors[0];
   const leadAuthorPhotoUrl = leadAuthor?.photo?.url
@@ -595,12 +597,7 @@ export default async function ArticlePage({
                 />
               ) : null}
 
-              {editorialNote ? (
-                <section className="panel info-card article-editorial-note">
-                  <span className="eyebrow">{t.readMode}</span>
-                  <p>{editorialNote}</p>
-                </section>
-              ) : null}
+              {storyNote({ ...localizedItem, slug: params.slug }, lang, "article")}
 
               <ArticleRelatedGalleries value={item.relatedGalleries} lang={lang} />
 

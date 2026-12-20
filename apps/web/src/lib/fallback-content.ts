@@ -88,7 +88,6 @@ export type FallbackArticle = {
   signalText_tr?: string;
   signalText_fr?: string;
   signalText_de?: string;
-  editorNote?: string;
   videoEmbedUrl?: string;
   viewCount?: number;
   authors?: RelationCollection<FallbackAuthor>;

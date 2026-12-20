@@ -43,6 +43,7 @@ export const maxDuration = 60;
 
 type Article = {
   readingTime?: number;
+  publicationNote?: unknown;
   id: number;
   title: string;
   subtitle?: string;
@@ -756,7 +757,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     await Promise.all([
       safelyLoadHomepageModule(
         "published articles",
-        fetchPublishedArticlesWithSource(lang, 12),
+        fetchPublishedArticlesWithSource(lang, 12, "homepage"),
         { articles: [], source: "fallback" as const }
       ),
       safelyLoadHomepageModule(

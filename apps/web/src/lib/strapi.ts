@@ -151,7 +151,7 @@ function fetchCachedStrapiJson(url: string, cacheIdentity: string, revalidate: n
   })();
   const cachedFetch = unstable_cache(
     () => fetchStrapiJson(url),
-    ["avangarda-public-strapi-json-v2", cacheIdentity],
+    ["avangarda-public-strapi-json-v3", cacheIdentity],
     { revalidate, tags: ["avangarda-public-cms", `avangarda-cms:${resource}`] }
   );
 

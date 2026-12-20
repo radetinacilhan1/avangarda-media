@@ -28,7 +28,8 @@ const RESOURCE_TAGS: Record<string, string[]> = {
   "api::legal-resource.legal-resource": ["legal-resources"],
   "api::signal.signal": ["signals"],
   "api::comment.comment": ["comments"],
-  "api::article.article": ["articles"],
+  // The manually selected headline cards are embedded in homepage-config.
+  "api::article.article": ["articles", "homepage-config"],
   "api::author.author": ["authors", "articles"],
   "api::team-member.team-member": ["team-members", "articles"],
   "api::homepage-config.homepage-config": ["homepage-config"],

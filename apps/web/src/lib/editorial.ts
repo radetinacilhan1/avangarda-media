@@ -51,7 +51,8 @@ export type PublishedArticle = {
   focus?: string;
   style?: string;
   signalText?: string;
-  editorNote?: string;
+  readingTime?: number;
+  publicationNote?: unknown;
   distributionNote?: string;
   videoEmbedUrl?: string;
   viewCount?: number;
@@ -146,6 +147,29 @@ const ARTICLE_POPULATE_QUERY = [
   "populate[bodyImages][populate][0]=image",
 ].join("&");
 
+// The article detail cache is shared across languages. Keep all note translations
+// in that record and request only the media fields used by the illustration.
+export const PUBLICATION_NOTE_POPULATE = ["url", "alternativeText", "formats"]
+  .map((field, index) => `populate[publicationNote][populate][illustration][fields][${index}]=${field}`)
+  .join("&");
+
+// This feed also supplies the headline cards while the manual selection is
+// uninitialized. Avoid fetching full article bodies and all their photos.
+function homepageArticleProjection(lang: Lang) {
+  const translatable = ["title", "subtitle", "focus", "signalText"];
+  const fields = [
+    "slug", "section", "publishedAt", "editorialDate", "readingTime", "style", "videoEmbedUrl",
+    ...translatable, ...(lang === "sr" ? [] : translatable.map(field => `${field}_${lang}`)),
+  ];
+  return [
+    ...fields.map((field, index) => `fields[${index}]=${field}`),
+    "populate[authors][fields][0]=name", "populate[authors][fields][1]=slug",
+    "populate[coverMeta][fields][0]=rotation", "populate[editorialControl]=*",
+    ...["url", "formats", "width", "height"].map((field, index) => `populate[cover][fields][${index}]=${field}`),
+    PUBLICATION_NOTE_POPULATE,
+  ].join("&");
+}
+
 const editorialDirectionKeyToSlug: Record<EditorialDirectionKey, string> = {
   system: "sistem",
   field: "teren",
@@ -209,9 +233,12 @@ export function getArticleYear(article: Pick<PublishedArticle, "publishedAt" | "
   return null;
 }
 
-export async function fetchPublishedArticlesWithSource(lang: Lang, pageSize = 160): Promise<PublishedArticlesResult> {
+export async function fetchPublishedArticlesWithSource(
+  lang: Lang, pageSize = 160, projection: "full" | "homepage" = "full"
+): Promise<PublishedArticlesResult> {
+  const query = projection === "homepage" ? homepageArticleProjection(lang) : ARTICLE_POPULATE_QUERY;
   const response = await strapiGet<{ data?: unknown }>(
-    `/api/articles?${ARTICLE_POPULATE_QUERY}&sort[0]=publishedAt:desc&pagination[pageSize]=${pageSize}&filters[publishedAt][$notNull]=true`
+    `/api/articles?${query}&sort[0]=publishedAt:desc&pagination[pageSize]=${pageSize}&filters[publishedAt][$notNull]=true`
   );
   if ((!response || !Array.isArray(response.data)) && !isDemoContentEnabled()) {
     throw new Error("Published articles are temporarily unavailable");
