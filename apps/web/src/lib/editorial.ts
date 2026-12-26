@@ -155,6 +155,14 @@ export const PUBLICATION_NOTE_POPULATE = ["url", "alternativeText", "formats"]
 
 // This feed also supplies the headline cards while the manual selection is
 // uninitialized. Avoid fetching full article bodies and all their photos.
+export function homepageCoverFields(lang: Lang) {
+  const localized = lang === "sr" ? [] : ["altText_" + lang, "caption_" + lang];
+  return [
+    ...["rotation", "altText", "caption", ...localized].map((field, i) => `populate[coverMeta][fields][${i}]=${field}`),
+    ...["url", "formats", "width", "height", "alternativeText", "caption"].map((field, i) => `populate[cover][fields][${i}]=${field}`),
+  ];
+}
+
 function homepageArticleProjection(lang: Lang) {
   const translatable = ["title", "subtitle", "focus", "signalText"];
   const fields = [
@@ -164,8 +172,8 @@ function homepageArticleProjection(lang: Lang) {
   return [
     ...fields.map((field, index) => `fields[${index}]=${field}`),
     "populate[authors][fields][0]=name", "populate[authors][fields][1]=slug",
-    "populate[coverMeta][fields][0]=rotation", "populate[editorialControl]=*",
-    ...["url", "formats", "width", "height"].map((field, index) => `populate[cover][fields][${index}]=${field}`),
+    "populate[editorialControl]=*",
+    ...homepageCoverFields(lang),
     PUBLICATION_NOTE_POPULATE,
   ].join("&");
 }

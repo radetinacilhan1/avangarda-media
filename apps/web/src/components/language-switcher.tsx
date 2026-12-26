@@ -4,10 +4,12 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { LanguageIcon, getLanguageDisplayCode } from "@/components/language-icon";
 import { getLanguageMeta, languages, resolveLang, withLangPrefix } from "@/lib/i18n";
+import mast from "./masthead.module.css";
 
 type LanguageSwitcherProps = {
   currentPath: string;
   activeLang?: string;
+  masthead?: boolean;
 };
 
 const menuCopyByLang = {
@@ -45,8 +47,9 @@ const menuCopyByLang = {
   },
 } as const;
 
-export function LanguageSwitcher({ currentPath, activeLang = "sr" }: LanguageSwitcherProps) {
+export function LanguageSwitcher({ currentPath, activeLang = "sr", masthead = false }: LanguageSwitcherProps) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const panelId = useId();
   const resolvedLang = resolveLang(activeLang);
@@ -65,6 +68,7 @@ export function LanguageSwitcher({ currentPath, activeLang = "sr" }: LanguageSwi
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
 
@@ -78,29 +82,39 @@ export function LanguageSwitcher({ currentPath, activeLang = "sr" }: LanguageSwi
   }, [open]);
 
   return (
-    <div className={open ? "language-menu language-menu--open" : "language-menu"} ref={rootRef}>
+    <div className={masthead ? mast.drop : open ? "language-menu language-menu--open" : "language-menu"} ref={rootRef}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}>
       <button
         type="button"
-        className="language-menu__trigger"
+        className={masthead ? mast.trigger : "language-menu__trigger"}
+        ref={triggerRef}
         aria-label={`${menuCopy.trigger}: ${active.label}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((current) => !current)}
       >
-        <span aria-hidden="true" className="language-menu__flag">
+        {!masthead && <span aria-hidden="true" className="language-menu__flag">
           <LanguageIcon code={active.code} />
-        </span>
-        <span className="language-menu__code">{getLanguageDisplayCode(active.code)}</span>
+        </span>}
+        <span className={masthead ? undefined : "language-menu__code"}>{getLanguageDisplayCode(active.code)}</span>
+        {masthead && <svg className={mast.caret} viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>}
       </button>
 
       {open ? (
-        <div className="language-menu__panel" id={panelId} role="menu" aria-label={menuCopy.options}>
+        <div className={masthead ? mast.menu : "language-menu__panel"} id={panelId} role="menu" aria-label={menuCopy.options}>
           {languages.map((language) => (
             <a
               key={language.code}
               href={withLangPrefix(currentPath, language.code)}
-              className={
+              hrefLang={language.code}
+              lang={language.code}
+              aria-current={language.code === resolvedLang ? "page" : undefined}
+              className={masthead ? mast.option :
                 language.code === resolvedLang ? "language-menu__option language-menu__option--active" : "language-menu__option"
               }
               role="menuitem"
@@ -108,11 +122,13 @@ export function LanguageSwitcher({ currentPath, activeLang = "sr" }: LanguageSwi
               aria-label={language.label}
               onClick={() => setOpen(false)}
             >
+              {masthead ? language.label : <>
               <span aria-hidden="true" className="language-menu__option-flag">
                 <LanguageIcon code={language.code} />
               </span>
               <span className="language-menu__option-code">{getLanguageDisplayCode(language.code)}</span>
               <span className="language-menu__option-label">{language.label}</span>
+              </>}
             </a>
           ))}
         </div>

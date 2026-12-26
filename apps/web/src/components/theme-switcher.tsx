@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { Lang } from "@/lib/i18n";
+import mast from "./masthead.module.css";
 import {
   THEME_CHANGE_EVENT,
   THEME_STORAGE_KEY,
@@ -16,6 +17,18 @@ import {
 
 type ThemeSwitcherProps = {
   lang: Lang;
+  masthead?: boolean;
+};
+
+const shortMode: Record<Lang, Record<ResolvedTheme, string>> = {
+  sr: { dark: "Tamna", light: "Svetla", bordeaux: "Bordo" },
+  en: { dark: "Dark", light: "Light", bordeaux: "Bordeaux" },
+  tr: { dark: "Koyu", light: "Açık", bordeaux: "Bordo" },
+  fr: { dark: "Sombre", light: "Clair", bordeaux: "Bordeaux" },
+  de: { dark: "Dunkel", light: "Hell", bordeaux: "Bordeaux" },
+  es: { dark: "Oscuro", light: "Claro", bordeaux: "Burdeos" },
+  el: { dark: "Σκούρο", light: "Ανοιχτό", bordeaux: "Μπορντό" },
+  ar: { dark: "داكن", light: "فاتح", bordeaux: "عنابي" },
 };
 
 type ThemeLabels = {
@@ -93,7 +106,7 @@ function ThemeIcon({ theme }: { theme: ResolvedTheme }) {
   );
 }
 
-export function ThemeSwitcher({ lang }: ThemeSwitcherProps) {
+export function ThemeSwitcher({ lang, masthead = false }: ThemeSwitcherProps) {
   const [theme, setTheme] = useState<ResolvedTheme>("dark");
   const [preference, setPreference] = useState<ThemePreference>("system");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -159,8 +172,11 @@ export function ThemeSwitcher({ lang }: ThemeSwitcherProps) {
 
   return (
     <div
-      className="theme-control"
+      className={masthead ? mast.drop : "theme-control"}
       ref={rootRef}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape" && menuOpen) {
           setMenuOpen(false);
@@ -168,7 +184,7 @@ export function ThemeSwitcher({ lang }: ThemeSwitcherProps) {
         }
       }}
     >
-      <button
+      {!masthead && <button
         type="button"
         className="theme-toggle"
         onClick={handleCycle}
@@ -178,13 +194,13 @@ export function ThemeSwitcher({ lang }: ThemeSwitcherProps) {
         <span className={`theme-toggle__icon theme-toggle__icon--${theme}`}>
           <ThemeIcon theme={theme} />
         </span>
-      </button>
+      </button>}
 
       <button
         type="button"
-        className="theme-preference-toggle"
+        className={masthead ? mast.trigger : "theme-preference-toggle"}
         ref={menuTriggerRef}
-        aria-label={copy.choose}
+        aria-label={masthead ? `${copy.active}: ${shortMode[lang][theme]}. ${copy.choose}` : copy.choose}
         title={copy.choose}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
@@ -197,24 +213,25 @@ export function ThemeSwitcher({ lang }: ThemeSwitcherProps) {
           }
         }}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
+        {masthead && <><ThemeIcon theme={theme} />{shortMode[lang][theme]}</>}
+        <svg className={masthead ? mast.caret : undefined} viewBox="0 0 16 16" aria-hidden="true">
           <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
 
       {menuOpen ? (
-        <div className="theme-preference-menu" id={menuId} role="menu" aria-label={copy.menu}>
+        <div className={masthead ? mast.menu : "theme-preference-menu"} id={menuId} role="menu" aria-label={copy.menu}>
           {themePreferences.map((option) => (
             <button
               key={option}
               type="button"
-              className="theme-preference-menu__option"
+              className={masthead ? mast.option : "theme-preference-menu__option"}
               role="menuitemradio"
               aria-checked={preference === option}
               onClick={() => handlePreference(option)}
             >
-              <span className={`theme-preference-menu__swatch theme-preference-menu__swatch--${option}`} aria-hidden="true" />
-              <span>{copy.modes[option]}</span>
+              {!masthead && <span className={`theme-preference-menu__swatch theme-preference-menu__swatch--${option}`} aria-hidden="true" />}
+              <span>{masthead && option !== "system" ? shortMode[lang][option] : copy.modes[option]}</span>
               <span className="theme-preference-menu__check" aria-hidden="true">
                 {preference === option ? (
                   <svg viewBox="0 0 16 16"><path d="m3 8.2 3.1 3.1L13 4.7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>

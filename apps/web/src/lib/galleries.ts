@@ -10,7 +10,7 @@ import {
   resolveImageAlt,
   resolveImageCaption,
 } from "@/lib/image-credits";
-import { getStrapiMediaUrl, strapiGet, unwrapStrapiCollection, unwrapStrapiSingle } from "@/lib/strapi";
+import { formatDisplayDate, getStrapiMediaUrl, strapiGet, unwrapStrapiCollection, unwrapStrapiSingle } from "@/lib/strapi";
 
 const localizedSuffix: Record<Exclude<Lang, "sr">, string> = {
   en: "_en",
@@ -148,6 +148,8 @@ type GalleryRecord = {
   shareImageRotation?: number;
   shareImage?: {
     url?: string;
+    alternativeText?: string;
+    caption?: string;
     width?: number;
     height?: number;
     formats?: {
@@ -245,7 +247,15 @@ export type StoryMapGalleryItem = Pick<GalleryItem, "id" | "title" | "slug" | "g
   locations?: unknown;
 };
 
-export type HomepageGalleryPreview = { id: number | string; title: string; slug: string; imageUrl: string; photo?: PhotoPlacement };
+export type HomepageGalleryPhoto = { imageUrl: string; photo: PhotoPlacement; alt: string; caption?: string };
+export type HomepageGalleryPreview = {
+  id: number | string;
+  title: string;
+  slug: string;
+  photos: HomepageGalleryPhoto[];
+  countLabel: string;
+  dateLabel: string;
+};
 
 const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
   sr: {
@@ -892,14 +902,55 @@ function buildFallbackGallery(lang: Lang): GalleryItem {
   };
 }
 
-/** Published gallery covers only; no fallback gallery or legal/article bodies. */
+function previewPhotoCount(count: number, lang: Lang) {
+  if (lang === "ar") {
+    const last = count % 100;
+    const noun = count === 2 ? "صورتان" : last >= 3 && last <= 10 ? "صور" : "صورة";
+    return `${count} ${noun}`;
+  }
+  if (lang === "tr") return `${count} fotoğraf`;
+  if (lang === "es") return `${count} ${count === 1 ? "imagen" : "imágenes"}`;
+  return formatGalleryImageCount(count, lang);
+}
+
+/** The count follows real gallery rows. The contact sheet never repeats a file. */
+function gallerySheet(record: GalleryRecord, lang: Lang) {
+  const rows = unwrapStrapiCollection<LocalizedRecord>(record.images);
+  const rowIds = new Set<unknown>();
+  const images = new Map<string, HomepageGalleryPhoto>();
+  let count = 0;
+  const add = (row: LocalizedRecord, share = false) => {
+    const media = unwrapStrapiSingle<NonNullable<GalleryRecord["shareImage"]>>(row.image);
+    const src = media?.formats?.medium?.url || media?.formats?.small?.url || media?.url || asText(row.matchUrl);
+    if (!src || (row.id != null && rowIds.has(row.id))) return;
+    if (!share) count++;
+    if (row.id != null) rowIds.add(row.id);
+    const identity = getStrapiMediaUrl(media?.url || src);
+    if (images.has(identity)) return;
+    const caption = getLocalizedValue(row, "caption", lang) || asText(media?.caption);
+    images.set(identity, {
+      imageUrl: getStrapiMediaUrl(images.size ? media?.formats?.small?.url || src : src),
+      photo: { width: media?.width, height: media?.height, rotation: photoRotation(row.rotation) },
+      alt: getLocalizedValue(row, "altText", lang) || asText(media?.alternativeText) || caption,
+      caption: caption || undefined,
+    });
+  };
+  rows.forEach(row => add(row));
+  if (!images.size) add({ image: record.shareImage, rotation: record.shareImageRotation }, true);
+  const all = [...images.values()];
+  const photos = all.length <= 3 ? all : [all[0], all[Math.floor((all.length - 1) / 2)], all[all.length - 1]];
+  return { photos, countLabel: previewPhotoCount(count, lang) };
+}
+
+/** Project only published gallery summary fields and the current language. */
 export async function fetchHomepageGalleryPreviews(lang: Lang): Promise<HomepageGalleryPreview[]> {
   const params = new URLSearchParams();
   const select = (prefix: string, fields: string[]) => fields.forEach((name, index) => params.set(`${prefix}[${index}]`, name));
-  select("fields", ["slug", "publishedAt", "title", "shareImageRotation", ...(lang === "sr" ? [] : [`title_${lang}`])]);
-  select("populate[shareImage][fields]", ["url", "formats", "width", "height"]);
-  select("populate[images][fields]", ["id", "rotation"]);
-  select("populate[images][populate][image][fields]", ["url", "formats", "width", "height"]);
+  select("fields", ["slug", "galleryDate", "publishedAt", "title", "shareImageRotation", ...(lang === "sr" ? [] : [`title_${lang}`])]);
+  const mediaFields = ["url", "formats", "width", "height", "alternativeText", "caption"];
+  select("populate[shareImage][fields]", mediaFields);
+  select("populate[images][fields]", ["id", "rotation", "matchUrl", "altText", "caption", ...(lang === "sr" ? [] : [`altText_${lang}`, `caption_${lang}`])]);
+  select("populate[images][populate][image][fields]", mediaFields);
   params.set("filters[publishedAt][$notNull]", "true");
   params.set("sort[0]", "order:asc");
   params.set("sort[1]", "galleryDate:desc");
@@ -914,18 +965,12 @@ export async function fetchHomepageGalleryPreviews(lang: Lang): Promise<Homepage
     for (const record of records) {
       if (!record.id || seen.has(record.id)) throw new Error("Gallery preview pagination returned a repeated record");
       seen.add(record.id);
-      const placements = unwrapStrapiCollection<{ image?: unknown; rotation?: number }>(record.images);
-      placements.push({ image: record.shareImage, rotation: record.shareImageRotation });
       const title = getLocalizedValue(record as LocalizedRecord, "title", lang), slug = asText(record.slug);
       if (!record.publishedAt || !title || !slug) continue;
-      for (const { image, rotation } of placements) {
-        const media = unwrapStrapiSingle<NonNullable<GalleryRecord["shareImage"]>>(image);
-        const url = media?.formats?.medium?.url || media?.formats?.small?.url || media?.url;
-        if (!url) continue;
-        const photo = { width: media?.width, height: media?.height, rotation: photoRotation(rotation) };
-        previews.push({ id: record.id, title, slug, imageUrl: getStrapiMediaUrl(url), photo });
-        break;
-      }
+      const sheet = gallerySheet(record, lang);
+      if (!sheet.photos.length) continue;
+      const dateLabel = formatDisplayDate(record.galleryDate || record.publishedAt, lang);
+      previews.push({ id: record.id, title, slug, dateLabel, ...sheet });
     }
     if (!records.length) return previews;
     offset += records.length;

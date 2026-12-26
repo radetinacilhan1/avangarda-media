@@ -24,6 +24,10 @@ assert.deepEqual(Array.from(rankMostReadArticles(articles),a=>a.id),[2,4,3,1,5])
 assert.equal(rankMostReadArticles(articles.slice(0,2)).length,2);
 for(const lang of ['sr','en','tr','fr','de','es','el','ar']) {
   const query=new URLSearchParams(mostReadQuery(lang).split('?')[1]);
+  const textOnly = new URLSearchParams(mostReadQuery(lang, false).split('?')[1]);
+  assert.equal(query.get('populate[cover][fields][0]'), 'url');
+  assert.equal(textOnly.get('populate'), '', 'An absent populate would load full authors and covers');
+  assert.deepEqual([...textOnly].filter(([key]) => !key.startsWith('populate')), [...query].filter(([key]) => !key.startsWith('populate')));
   assert.equal(query.get('sort[0]'),'viewCount:desc'); assert.equal(query.get('sort[2]'),'id:desc');
   assert.equal(query.get('limit'),'5'); assert.equal(query.get('filters[publishedAt][$notNull]'),'true');
   assert.ok(articleReadingTime(6,lang));

@@ -1,4 +1,6 @@
-import { ImpactCounter } from "@/components/impact-counter";
+import { HomepageMetrics } from "@/components/homepage-metrics";
+import { articleReadingTime } from "@/lib/article-metadata";
+import { buildAuthors, completeAuthorPosts, coverText, currentStories, railDate } from "@/lib/homepage-rail";
 import { EditorialPhoto } from "@/components/editorial-photo";
 import { coverPlacement } from "@/lib/photo-orientation";
 import { localizeArticleStyle } from "@/lib/article-style";
@@ -83,52 +85,6 @@ type Article = {
       small?: { url?: string };
     };
   };
-};
-
-type AuthorRef = {
-  id: number;
-  name: string;
-  slug: string;
-};
-
-type AuthorDirectoryRecord = AuthorRef & {
-  publicProfile?: unknown;
-};
-
-type AuthorProfileRecord = {
-  id: number;
-  fullName: string;
-  slug: string;
-  role?: string;
-  role_en?: string;
-  role_tr?: string;
-  role_fr?: string;
-  role_de?: string;
-  role_es?: string;
-  role_el?: string;
-  role_ar?: string;
-  portrait?: unknown;
-  portfolioEnabled?: boolean;
-  isActive?: boolean;
-};
-
-type AuthorProfileSummary = {
-  slug: string;
-  role: string;
-  imageUrl?: string;
-};
-
-type AuthorMedia = {
-  url?: string;
-  formats?: {
-    small?: { url?: string };
-    thumbnail?: { url?: string };
-  };
-};
-
-const AUTHOR_PROFILE_SLUG_ALIASES: Record<string, string> = {
-  "author-5": "emir-bihorac",
-  "author-1": "berina-skrijelj",
 };
 
 type TopicRef = {
@@ -288,110 +244,6 @@ type DailyQuestionRecord = {
   linkedArticle?: unknown;
 };
 
-function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || "")
-    .join("");
-}
-
-function getLocalizedAuthorRole(profile: AuthorProfileRecord, lang: Lang) {
-  const localizedField = lang === "sr" ? "role" : (`role_${lang}` as keyof AuthorProfileRecord);
-  const localizedRole = profile[localizedField];
-  return typeof localizedRole === "string" && localizedRole.trim()
-    ? localizedRole.trim()
-    : "";
-}
-
-function getAuthorProfileImage(profile: AuthorProfileRecord) {
-  const portrait = unwrapStrapiSingle<AuthorMedia>(profile.portrait);
-  const imageUrl = portrait?.formats?.thumbnail?.url || portrait?.formats?.small?.url || portrait?.url;
-  return imageUrl ? getStrapiMediaUrl(imageUrl) : undefined;
-}
-
-function buildAuthorProfileLookup(
-  authorDirectoryValue: unknown,
-  teamMemberValue: unknown,
-  lang: Lang
-) {
-  const profiles = unwrapStrapiCollection<AuthorProfileRecord>(teamMemberValue)
-    .filter((profile) => profile.slug && profile.isActive !== false && profile.portfolioEnabled !== false);
-  const profilesBySlug = new Map(profiles.map((profile) => [profile.slug, profile]));
-  const explicitProfileSlugs = new Map<string, string>();
-
-  for (const author of unwrapStrapiCollection<AuthorDirectoryRecord>(authorDirectoryValue)) {
-    const linkedProfile = unwrapStrapiSingle<AuthorProfileRecord>(author.publicProfile);
-    if (author.slug && linkedProfile?.slug) {
-      explicitProfileSlugs.set(author.slug, linkedProfile.slug);
-    }
-  }
-
-  const lookup = new Map<string, AuthorProfileSummary>();
-  const authorSlugs = new Set([
-    ...unwrapStrapiCollection<AuthorDirectoryRecord>(authorDirectoryValue).map((author) => author.slug),
-    ...profiles.map((profile) => profile.slug),
-    ...Object.keys(AUTHOR_PROFILE_SLUG_ALIASES),
-  ].filter(Boolean));
-
-  for (const authorSlug of authorSlugs) {
-    const profileSlug = explicitProfileSlugs.get(authorSlug)
-      || AUTHOR_PROFILE_SLUG_ALIASES[authorSlug]
-      || authorSlug;
-    const profile = profilesBySlug.get(profileSlug);
-
-    if (!profile) continue;
-    lookup.set(authorSlug, {
-      slug: profile.slug,
-      role: getLocalizedAuthorRole(profile, lang),
-      imageUrl: getAuthorProfileImage(profile),
-    });
-  }
-
-  return lookup;
-}
-
-function buildAuthorRail(articles: Article[], profiles: Map<string, AuthorProfileSummary>) {
-  const authors = new Map<string, {
-    name: string;
-    slug: string;
-    initials: string;
-    imageUrl?: string;
-    profileHref?: string;
-    role: string;
-    posts: { id: number; title: string; slug: string }[];
-  }>();
-
-  for (const article of articles) {
-    const articleAuthors = unwrapStrapiCollection<AuthorRef>(article.authors);
-
-    for (const author of articleAuthors) {
-      if (!author.slug || !author.name) continue;
-
-      const profile = profiles.get(author.slug);
-      const existing = authors.get(author.slug) ?? {
-        name: author.name,
-        slug: author.slug,
-        initials: getInitials(author.name),
-        imageUrl: profile?.imageUrl,
-        profileHref: profile ? `/people/${profile.slug}` : undefined,
-        role: profile?.role || "",
-        posts: []
-      };
-
-      if (!existing.posts.some((post) => post.id === article.id)) {
-        existing.posts.push({ id: article.id, title: article.title, slug: article.slug });
-      }
-
-      authors.set(author.slug, existing);
-    }
-  }
-
-  return Array.from(authors.values())
-    .filter((author) => author.posts.length);
-}
-
 async function loadHomepageTopics() {
   const topics = new Map<string, TopicRef>();
   // Strapi's public topic controller uses flat start/limit and has no total.
@@ -407,64 +259,6 @@ async function loadHomepageTopics() {
     }
     if (page.length < limit || topics.size === before) return Array.from(topics.values());
   }
-}
-
-function mergeUniqueArticles(primary: Article[], fallback: Article[], limit: number) {
-  const merged = new Map<number, Article>();
-
-  for (const article of [...primary, ...fallback]) {
-    if (!article?.id || merged.has(article.id)) continue;
-    merged.set(article.id, article);
-    if (merged.size >= limit) break;
-  }
-
-  return Array.from(merged.values());
-}
-
-function mergeUniqueSidebarItems(primary: HomepageSidebarItem[], fallback: HomepageSidebarItem[], limit: number) {
-  const merged: HomepageSidebarItem[] = [];
-  const seen = new Set<string>();
-
-  for (const item of [...primary, ...fallback]) {
-    const title = item.title?.trim();
-    const link = item.link?.trim();
-
-    if (!title) continue;
-
-    const key = item.id ? `id:${item.id}` : link ? `link:${link}` : `title:${title}`;
-    if (seen.has(key)) continue;
-
-    seen.add(key);
-    merged.push({
-      ...item,
-      title,
-      shortDescription: item.shortDescription?.trim() || undefined,
-      link
-    });
-
-    if (merged.length >= limit) break;
-  }
-
-  return merged;
-}
-
-function buildCurrentSidebarItems(articles: Article[], lang: ReturnType<typeof resolveLang>, limit = 3) {
-  return articles.slice(0, limit).map((article) => ({
-    id: article.id,
-    title: article.title,
-    shortDescription: article.focus || article.subtitle || getSectionLabel(article.section ?? "", lang),
-    link: `/a/${article.slug}`
-  }));
-}
-
-function buildMostReadSidebarItems(articles: Article[], lang: ReturnType<typeof resolveLang>) {
-  return articles.map((article) => ({
-    id: article.id,
-    title: article.title,
-    link: `/a/${article.slug}`,
-    image: article.cover,
-    photo: coverPlacement(article)
-  }));
 }
 
 function buildSignalItems(articles: Article[], lang: ReturnType<typeof resolveLang>) {
@@ -783,7 +577,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
       safelyLoadHomepageModule(
         "most read articles",
         strapiGet<{ data: unknown[] }>(
-          mostReadQuery(lang)
+          mostReadQuery(lang, false)
         ),
         null
       ),
@@ -798,14 +592,16 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
       safelyLoadHomepageModule(
         "author directory",
         strapiGet<{ data: unknown[] }>(
-          "/api/authors?pagination[pageSize]=100&populate[0]=photo&populate[publicProfile][populate][0]=portrait"
+          "/api/authors?fields[0]=name&fields[1]=slug&populate[photo][fields][0]=url&populate[photo][fields][1]=formats&populate[photo][fields][2]=alternativeText&populate[publicProfile][fields][0]=slug"
         ),
         null
       ),
       safelyLoadHomepageModule(
         "public people profiles",
         strapiGet<{ data: unknown[] }>(
-          "/api/team-members?filters[isActive][$eq]=true&filters[portfolioEnabled][$eq]=true&sort[0]=order:asc&sort[1]=fullName:asc&pagination[pageSize]=100&populate[0]=portrait"
+          "/api/team-members?filters[isActive][$eq]=true&filters[portfolioEnabled][$eq]=true&fields[0]=slug&fields[1]=role"
+            + (lang === "sr" ? "" : `&fields[2]=role_${lang}`)
+            + "&populate[portrait][fields][0]=url&populate[portrait][fields][1]=formats&populate[portrait][fields][2]=alternativeText"
         ),
         null
       ),
@@ -837,14 +633,6 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
   const cmsTopics = cmsTopicsSource.length ? cmsTopicsSource : hasCmsLatestItems ? [] : fallbackTopicItems;
   const latestItems = latestItemsSource.length ? latestItemsSource : fallbackLatestItems;
   const topReadArticlesSource = unwrapStrapiCollection<Article>(topReadRes?.data).map((item) => localizeArticle(item, lang));
-  const generatedCurrentItems = buildCurrentSidebarItems(latestItems, lang);
-  const staticCurrentFallbackItems = demoContentEnabled
-    ? mergeUniqueSidebarItems(
-        (fallbackHomepageConfig.currentItems as HomepageSidebarItem[] | undefined) ?? [],
-        buildCurrentSidebarItems(fallbackLatestItems, lang),
-        3
-      )
-    : [];
   const linkedSignalArticleRecord = rawEditorialSignal?.linkedArticle
     ? unwrapStrapiSingle<Article>(rawEditorialSignal.linkedArticle)
     : null;
@@ -897,41 +685,37 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
   const latestLead = latestStories[0] || null;
   const latestLeadBadges = latestLead ? getEditorialBadges(latestLead, lang) : [];
   const latestSideStories = latestStories.slice(1, 3);
-  const magazineStories = latestStories.filter(item => item.cover?.url).map((item, index) => ({
+  const magazineStories = latestItems.filter(item => item.title && item.slug && item.cover?.url).slice(0, 3).map(item => ({
     id: item.id,
     title: item.title,
     href: withLang(`/a/${item.slug}`, lang),
+    sectionLabel: getSectionLabel(item.section, lang),
+    dateLabel: railDate(item, lang)?.full,
+    readingLabel: articleReadingTime("readingTime" in item ? item.readingTime : undefined, lang),
+    ...coverText(item, lang),
     photo: coverPlacement(item),
-    imageUrl: getStrapiMediaUrl(index === 0
-      ? item.cover?.formats?.medium?.url || item.cover?.formats?.small?.url || item.cover?.url
-      : item.cover?.formats?.small?.url || item.cover?.formats?.medium?.url || item.cover?.url)
+    imageUrl: getStrapiMediaUrl(item.cover?.formats?.medium?.url || item.cover?.formats?.small?.url || item.cover?.url)
   }));
   const supportingItems = latestItems.slice(3);
-  const authorProfileLookup = buildAuthorProfileLookup(authorDirectoryRes?.data, teamMemberRes?.data, lang);
-  const authorRailSource = buildAuthorRail(latestItems, authorProfileLookup);
-  const authorRail = authorRailSource.length
-    ? authorRailSource
-    : hasCmsLatestItems
-      ? []
-      : buildAuthorRail(fallbackLatestItems, authorProfileLookup);
+  const authorRail = buildAuthors(authorDirectoryRes?.data, teamMemberRes?.data, latestItems, lang);
+  const [currentItems] = await Promise.all([
+    safelyLoadHomepageModule("current stories", currentStories(
+      homepageConfigSource ? localizedHomepageCurrentItems : homepageConfig?.currentItems ?? [], latestItems, lang
+    ), []),
+    hasCmsLatestItems && safelyLoadHomepageModule("older bylines", completeAuthorPosts(authorRail, lang), undefined)
+  ]);
   const signalItems = buildSignalItems(latestItems, lang);
   const finalSignalItems = signalItems.length ? signalItems : hasCmsLatestItems ? [] : buildSignalItems(fallbackLatestItems, lang);
-  const currentItems = hasCmsLatestItems
-    ? mergeUniqueSidebarItems(localizedHomepageCurrentItems, generatedCurrentItems, 3)
-    : mergeUniqueSidebarItems(
-        homepageConfig?.currentItems ?? [],
-        mergeUniqueSidebarItems(generatedCurrentItems, staticCurrentFallbackItems, 3),
-        3
-      );
   const mostReadSource = rankMostReadArticles<Article>(topReadArticlesSource.length ? topReadArticlesSource : demoContentEnabled ? fallbackTopReadArticles : []);
-  const mostReadItems = buildMostReadSidebarItems(mostReadSource, lang);
+  const mostReadItems = mostReadSource.filter(item => item.slug && item.title?.trim()).map(item => ({
+    title: item.title, href: withLang(`/a/${item.slug}`, lang)
+  }));
   const hasSidebarContent = Boolean(
     currentItems.length ||
     mostReadItems.length ||
     authorRail.length ||
     galleryPreviews.length
   );
-  const hasImpactMetrics = Object.values(impactMetrics).some((value) => value !== null);
   const topicStripItems = cmsTopics.filter(topic => topic.slug && topic.name).map(topic => ({
     slug: topic.slug,
     name: topic.name,
@@ -959,7 +743,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     "Teme";
   const currentLabel =
     lang === "en" ? "Now" :
-    lang === "tr" ? "Simdi" :
+    lang === "tr" ? "Şimdi" :
     lang === "fr" ? "Direct" :
     lang === "de" ? "Jetzt" :
     lang === "es" ? "Ahora" :
@@ -968,7 +752,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     "Sada";
   const mostReadLabel =
     lang === "en" ? "Most read" :
-    lang === "tr" ? "En cok okunan" :
+    lang === "tr" ? "En çok okunan" :
     lang === "fr" ? "Les plus lus" :
     lang === "de" ? "Meistgelesen" :
     lang === "es" ? "Lo más leído" :
@@ -1174,7 +958,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
 
   return (
     <>
-      <SiteHeader lang={lang} currentPath="/" />
+      <SiteHeader lang={lang} currentPath="/" editorialQuote={editorialSignalRes ? activeEditorialSignal?.text?.trim() : undefined} />
 
       <main className="site-main">
         <div className="page-shell">
@@ -1270,24 +1054,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
                   />
                 </div>
               ) : null}
-          {hasImpactMetrics ? <section className="impact-grid">
-            <div className="panel impact-card">
-              <ImpactCounter id="stories" value={impactMetrics.articlesCount} locale={statsLocale} />
-              <span>{t.impactStory}</span>
-            </div>
-            <div className="panel impact-card">
-              <ImpactCounter id="topics" value={impactMetrics.topicsCount} locale={statsLocale} />
-              <span>{t.impactSupport}</span>
-            </div>
-            <div className="panel impact-card">
-              <ImpactCounter id="authors" value={impactMetrics.authorsCount} locale={statsLocale} />
-              <span>{t.impactSections}</span>
-            </div>
-            <div className="panel impact-card">
-              <ImpactCounter id="recent-stories" value={impactMetrics.recentArticlesCount} locale={statsLocale} />
-              <span>{t.impactRhythm}</span>
-            </div>
-          </section> : null}
+              <HomepageMetrics lang={lang} locale={statsLocale} metrics={impactMetrics} />
 
           <SignalBlock
             lang={lang}
@@ -1442,7 +1209,7 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
             <AirQualityCard lang={lang} variant="feature" />
           </section>
 
-          <section className="feature-cluster">
+          <section className={`feature-cluster ${layoutStyles.editorialCards}`}>
             <div className={`panel info-card${homepageEditorialCards[0]?.href ? " info-card--interactive" : ""}`}>
               <span className="eyebrow">{homepageEditorialCards[0].label}</span>
               <h3>{homepageEditorialCards[0].title}</h3>

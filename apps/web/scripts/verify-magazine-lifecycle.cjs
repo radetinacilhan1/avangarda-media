@@ -28,7 +28,11 @@ function mount({ wide = false, reduced = false, lang = "en", stories } = {}) {
     addEventListener(type, callback) { documentEvents.set(type, callback); },
     removeEventListener(type, callback) { assert.equal(documentEvents.get(type), callback); documentEvents.delete(type); }
   };
-  const window = { matchMedia(query) {
+  let tick;
+  const window = {
+    setInterval(fn, delay) { assert.equal(delay, 9000); assert(!tick); tick = fn; return fn; },
+    clearInterval(fn) { assert.equal(tick, fn); tick = undefined; },
+    matchMedia(query) {
     assert.ok(query === "(min-width: 1101px)" || query === "(prefers-reduced-motion: reduce)");
     return query === "(min-width: 1101px)" ? desktopMedia : motionMedia;
   } };
@@ -61,15 +65,16 @@ function mount({ wide = false, reduced = false, lang = "en", stories } = {}) {
   };
   const { jsx } = require("./photo-fixture.cjs");
   const imported = name => name === "react" ? react : name === "react/jsx-runtime" ? { jsx, jsxs: jsx }
+    : name === "./photo-sequence" ? require("./sequence-fixture.cjs")(imported, window, document, IntersectionObserver)
     : name === "@/components/editorial-photo" ? require("./photo-fixture.cjs")
     : name === "@/lib/i18n" ? { withLang: (url, language) => `/${language}${url}` }
-    : name.endsWith(".css") ? { default: {} }
+    : name.endsWith(".css") ? { default: new Proxy({}, { get: (_, property) => property }) }
     : (() => { throw new Error(`Unexpected import: ${name}`); })();
   const module = { exports: {} };
   new Function("require", "module", "exports", "window", "document", "IntersectionObserver", code)(
     imported, module, module.exports, window, document, IntersectionObserver);
   const props = { lang, stories: stories ?? Array.from({ length: 4 }, (_, id) => ({
-    id, title: `Story ${id}`, imageUrl: `/already-loaded-${id}.jpg`
+    id, title: `Story ${id}`, imageUrl: `/already-loaded-${id}.jpg`, href: `/${lang}/a/story-${id}`, readingLabel: `${id + 2} min`
   })) };
   const flatten = node => Array.isArray(node) ? node.flatMap(flatten) : node && typeof node === "object"
     ? [node, ...flatten(node.props.children)] : [];
@@ -89,7 +94,9 @@ function mount({ wide = false, reduced = false, lang = "en", stories } = {}) {
     get observer() { return observer; }, documentEvents, observerHistory,
     intersect(value) { observer.callback([{ isIntersecting: value }]); flush(); },
     background(value) { document.visibilityState = value ? "hidden" : "visible"; documentEvents.get("visibilitychange")(); flush(); },
-    pause() { flatten(tree).find(node => node.type === "button").props.onClick(); flush(); },
+    pause() { flatten(tree).find(node => node.props.className === "pause").props.onClick(); flush(); },
+    next() { flatten(tree).find(node => node.props.className === "next").props.onClick(); flush(); },
+    tick() { tick(); flush(); },
     unmount() { for (const slot of slots) slot?.cleanup?.(); unmounted = true; }
   };
 }
@@ -100,9 +107,13 @@ assert.equal(mobile.observerHistory.length, 0, "Mobile does not observe an absen
 mobile.desktopMedia.change(true);
 assert.equal(mobile.tree.type, "section");
 assert.equal(mobile.tree.props["data-playing"], false, "Desktop starts paused until observed");
-assert.equal(mobile.nodes.filter(node => node.type === "img").length, 3, "Use at most three supplied images");
+assert.equal(mobile.nodes.filter(node => node.type === "img").length, 1, "Only load the active magazine cover");
 assert.ok(mobile.nodes.filter(node => node.type === "img").every(node => node.props.loading === "lazy" && node.props.alt === ""));
 mobile.intersect(true); assert.equal(mobile.tree.props["data-playing"], true);
+mobile.tick();
+assert.equal(mobile.tree.props["data-active-id"], 2);
+assert.equal(mobile.nodes.find(node => node.type === "img").props.src, "/already-loaded-2.jpg");
+assert.equal(mobile.nodes.find(node => node.props.className === "mini").props.children, "4 min");
 mobile.intersect(false); assert.equal(mobile.tree.props["data-playing"], false);
 mobile.intersect(true); mobile.background(true); assert.equal(mobile.tree.props["data-playing"], false);
 mobile.background(false); assert.equal(mobile.tree.props["data-playing"], true);
@@ -113,7 +124,7 @@ mobile.pause(); assert.equal(mobile.tree.props["data-playing"], true);
 mobile.motionMedia.change(true);
 assert.equal(mobile.tree.props["data-playing"], false, "Reduced motion forbids animation");
 assert.equal(mobile.tree.props["data-reduced"], true, "Reduced motion preserves the static composition");
-assert.equal(mobile.nodes.some(node => node.type === "button"), false, "No misleading resume control under reduced motion");
+assert.equal(mobile.nodes.some(node => node.props.className === "pause"), false, "No misleading resume control under reduced motion");
 mobile.motionMedia.change(false); assert.equal(mobile.tree.props["data-playing"], true);
 const desktopObserver = mobile.observer;
 mobile.desktopMedia.change(false);
@@ -128,6 +139,10 @@ const staticDesktop = mount({ wide: true, reduced: true });
 staticDesktop.intersect(true);
 assert.equal(staticDesktop.tree.props["data-playing"], false);
 assert.equal(staticDesktop.tree.props["data-reduced"], true);
+staticDesktop.next();
+assert.equal(staticDesktop.tree.props["data-active-id"], 2);
+staticDesktop.next();
+assert.equal(staticDesktop.tree.props["data-active-id"], 0, "The three available stories wrap around with reduced motion");
 staticDesktop.unmount();
 const noStories = mount({ wide: true, stories: [{ id: 1, title: "", imageUrl: "/invalid.jpg" }] });
 assert.equal(noStories.tree, null, "Missing optional stories never reserve a decoration");
@@ -139,8 +154,9 @@ for (const language of ["sr", "en", "tr", "fr", "de", "es", "el", "ar"]) {
   assert.ok(before.length > 5);
   localized.pause();
   assert.notEqual(localized.nodes.find(node => node.type === "button").props["aria-label"], before);
-  assert.equal(localized.nodes.find(node => node.type === "a").props.href, `/${language}/archive`);
-  if (language === "ar") assert.ok(localized.nodes.filter(node => node.type === "strong" && node.props.dir).every(node => node.props.dir === "rtl"));
+  assert.equal(localized.tree.props["data-active-id"], 1);
+  assert.deepEqual(localized.nodes.filter(node => node.type === "a").map(node => node.props.href), Array(2).fill(`/${language}/a/story-1`));
+  assert.equal(localized.tree.props.dir, language === "ar" ? "rtl" : "ltr");
   localized.unmount();
 }
 console.log("Magazine lifecycle passed: mobile omission, desktop visibility, background/pause/reduced gating, static fallback, cleanup, supplied images and all eight languages.");

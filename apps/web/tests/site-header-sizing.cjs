@@ -115,17 +115,23 @@ async function verifyRenderedHeaders() {
         ? route.continue() : route.abort();
     const page = await browser.newPage({ deviceScaleFactor: 1.25 ** 2, reducedMotion: "reduce" });
     await page.route("**/*", localOnly);
+    await page.addInitScript(() => {
+      if (window.self === window.top && location.protocol === "http:") sessionStorage.setItem("avangarda-intro-seen", "true");
+    });
     for (const lang of ["es", "sr", "ar", "en", "de", "fr", "el", "tr"]) {
       await page.setViewportSize({ width: 1216, height: 700 });
-      const response = await page.goto(origin + "/" + lang, { waitUntil: "domcontentloaded", timeout: 90000 });
+      const response = await page.goto(origin + "/" + lang, { waitUntil: "load", timeout: 90000 });
       assert.equal(response.status(), 200, lang);
       const header = page.locator(".site-header");
-      await header.locator('[data-header-compact="false"]').waitFor({ timeout: 15000 });
+      const toggle = header.locator("[data-search-toggle]");
+      await toggle.waitFor({ timeout: 15000 });
       await page.evaluate(() => document.fonts.ready);
       assert.deepEqual(await header.locator(".brand-lockup text").allTextContents(),
         ["AVANGARDA", "HUMAN RIGHTS", "RAW AND REAL"]);
       assert.equal(await header.locator(".brand-lockup").getAttribute("href"), "/" + lang);
-      for (const width of [1519, 1216, 1024, 768, 390, 320, 1216]) {
+      assert.equal(await header.locator('a[href="/' + lang + '/podrzi"]').count(), 1);
+      assert.equal(await header.locator('[data-nav-toggle]').count(), 3);
+      for (const width of [1519, 1440, 1280, 1216, 1141, 1024, 971, 769, 768, 430, 390, 320, 1216]) {
         await page.setViewportSize({ width, height: 760 });
         await page.evaluate(() => new Promise(resolve =>
           requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
@@ -134,18 +140,19 @@ async function verifyRenderedHeaders() {
           const logo = rect(".brand-lockup svg");
           const menu = rect(".mobile-header-action--menu");
           const nav = rect("[data-desktop-nav]");
-          const field = rect(".header-search__field");
-          const submit = rect(".header-search__button");
+          const field = rect('input[type="search"]');
+          const search = rect("[data-search-toggle]");
           const overlaps = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left)
             && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
           if (root.scrollWidth > root.clientWidth + 1 || logo.width <= 0) return "header overflow or missing brand";
           if (width <= 768) {
-            if (nav.width || !menu.width || overlaps(logo, menu)) return "mobile controls overlap";
+            if (nav.width || search.width || !menu.width || overlaps(logo, menu)) return "mobile controls overlap";
           } else {
-            if (!nav.width || field.width < 140 || !submit.width || menu.width) return "missing desktop control";
-            if (overlaps(logo, nav) || overlaps(nav, field) || overlaps(logo, submit)) return "desktop overlap";
+            if (!nav.width || field.width || !search.width || menu.width) return "missing desktop control";
+            if (overlaps(logo, nav) || overlaps(nav, search) || overlaps(logo, search)) return "desktop overlap";
             if (width >= 1216) {
-              const centers = [logo, nav, field, submit].map(box => box.top + box.height / 2);
+              const centers = [logo, search, ...Array.from(root.querySelectorAll("[data-nav-key]"), n => n.getBoundingClientRect())]
+                .map(box => box.top + box.height / 2);
               if (Math.max(...centers) - Math.min(...centers) > 2) return "desktop row wrapped";
             }
           }
@@ -153,6 +160,31 @@ async function verifyRenderedHeaders() {
         }, width);
         assert.equal(result, "OK", lang + " at " + width + "px — " + result);
       }
+      const menus = header.locator('button[aria-haspopup="menu"]');
+      assert.equal(await menus.count(), 2);
+      for (const [trigger, selector, count] of [
+        [menus.first(), '[role="menuitem"]', 8],
+        [menus.last(), '[role="menuitemradio"]', 4],
+        [header.locator('[data-nav-toggle]').first(), '[data-nav-key="news"] [data-nav-child]', 3],
+        [toggle, 'input[type="search"]', 1],
+      ]) {
+        await trigger.click();
+        const controls = header.locator(selector);
+        await controls.first().waitFor({ state: "visible", timeout: 10000 });
+        assert.equal(await controls.count(), count);
+        if (trigger === toggle) {
+          assert(await controls.first().evaluate(node => node === node.ownerDocument.activeElement));
+          assert.deepEqual(await controls.first().evaluate(node =>
+            [node.form.getAttribute("action"), node.form.method, node.form.elements.lang.value, node.name]),
+            ["/search", "get", lang, "q"]);
+        } else {
+          await controls.last().focus();
+        }
+        await page.keyboard.press("Escape");
+        await controls.first().waitFor({ state: "hidden" });
+        assert(await trigger.evaluate(node => node === node.ownerDocument.activeElement), "Escape returns focus");
+      }
+      console.log("Header OK", lang);
     }
     const firstPaint = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 1216, height: 700 } });
     await firstPaint.route("**/*", localOnly);
@@ -161,7 +193,7 @@ async function verifyRenderedHeaders() {
     const navigation = await firstPaint.locator("[data-desktop-nav]").boundingBox();
     assert.ok(Math.abs(brand.y + brand.height / 2 - navigation.y - navigation.height / 2) < 2,
       "Spanish header must not render below the brand even before hydration");
-    console.log("Header browser checks passed at six widths, eight languages and 125% zoom equivalent.");
+    console.log("Header browser checks passed at twelve widths, eight languages and 125% zoom equivalent, including menus, search and Escape.");
   } finally { await browser.close(); }
 }
 if (process.argv.includes("--browser")) verifyRenderedHeaders().catch(error => {

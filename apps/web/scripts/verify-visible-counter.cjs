@@ -27,6 +27,7 @@ function mount(id, value, { reduced = false, denied = false } = {}) {
   let state = null, effect, observer, cleanup, now = 0, raf;
   const hooks = {
     useRef: () => ({ current: {} }),
+    useMemo: build => build(),
     useState: () => [state, next => { state = next; }],
     useEffect: callback => { effect = callback; }
   };
@@ -64,6 +65,8 @@ assert.equal(first.state(), null, 'SSR/final value until this counter is visible
 first.hidden(); assert.equal(first.state(), null);
 first.visible(); assert.equal(first.state().value, 0);
 first.tick(600); assert.ok(first.state().value > 0 && first.state().value < 21);
+assert.equal(first.render().props.children[0].props.children, '21', 'final value remains available to screen readers');
+assert.equal(first.render().props.children[1].props['aria-hidden'], 'true', 'intermediate values are silent');
 first.tick(1250); assert.equal(first.state(), null);
 first.unmount();
 for (const reason of ['return', 'refresh', 'language', 'theme']) {
@@ -72,18 +75,19 @@ for (const reason of ['return', 'refresh', 'language', 'theme']) {
 const changing = mount('changing', 21);
 changing.visible(); changing.tick(400);
 assert.ok(changing.state().value > 0 && changing.state().value < 21, 'update interrupts an active animation');
-assert.equal(changing.update(26).props.children[2].props.children, '26', 'changed value is final immediately');
-assert.equal(changing.update(21).props.children[2].props.children, '21', 'A -> B -> A cannot restore the interrupted intermediate frame');
+assert.equal(changing.update(26).props.children[1].props.children, '26', 'changed value is final immediately');
+assert.equal(changing.update(21).props.children[1].props.children, '21', 'A -> B -> A cannot restore the interrupted intermediate frame');
 changing.tick(900);
-assert.equal(changing.render().props.children[2].props.children, '21', 'the cancelled frame cannot resume');
+assert.equal(changing.render().props.children[1].props.children, '21', 'the cancelled frame cannot resume');
 changing.unmount();
 const below = mount('authors', 10); below.hidden(); assert.equal(below.state(), null); below.visible(); assert.equal(below.state().value, 0); below.unmount();
 const zero = mount('zero', 0); zero.visible(); assert.equal(zero.state(), null); zero.unmount();
-const missing = mount('missing', null); assert.equal(missing.tree.props.children[0].props.children, '—'); missing.unmount();
+const missing = mount('missing', null); assert.equal(missing.tree.props.children[1].props.children, '—'); missing.unmount();
 const staticCounter = mount('reduced', 12, { reduced: true }); staticCounter.visible(); assert.equal(staticCounter.state(), null); staticCounter.unmount();
 const denied = mount('denied', 12, { denied: true }); denied.visible(); assert.equal(denied.state(), null); denied.unmount();
-assert.equal(first.tree.props.children[0].props.children, '21', 'final value remains available to screen readers');
-assert.equal(first.tree.props.children[2].props['aria-hidden'], 'true', 'intermediate values are silent');
+assert.equal(first.tree.props.children.filter(Boolean).length, 1, 'no duplicate hidden or reserve value when static');
+assert.equal(first.tree.props.children[1].props.children, '21', 'SSR displays the final value');
+assert.equal(first.tree.props.children[1].props['aria-hidden'], undefined, 'the static figure is spoken once');
 const { localizeArticleStyle } = load('src/lib/article-style.ts');
 for (const lang of ['sr','en','tr','fr','de','es','el','ar']) assert.ok(localizeArticleStyle('analiza', lang));
 console.log('PASS: independent visibility, easing, session persistence, changed values during animation (A -> B -> A), zero/missing, reduced motion, denied storage, accessible SSR and eight style translations.');

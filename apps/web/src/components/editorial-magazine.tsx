@@ -1,89 +1,54 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { Lang } from "@/lib/i18n";
+import { useState } from "react";
 import { EditorialPhoto } from "@/components/editorial-photo";
+import styles from "./photo-sequence.module.css";
+import type { Lang } from "@/lib/i18n";
 import type { PhotoPlacement } from "@/lib/photo-orientation";
-import { withLang } from "@/lib/i18n";
-import styles from "./editorial-magazine.module.css";
+import { folio, photoFooter, sequenceHeader, usePhotoSequence } from "./photo-sequence";
 
-export type MagazineStory = { id: number; title: string; imageUrl: string; photo?: PhotoPlacement };
-
-const copy: Record<Lang, { magazine: string; pause: string; resume: string; stories: string }> = {
-  sr: { magazine: "Magazin", pause: "Pauziraj animaciju magazina", resume: "Nastavi animaciju magazina", stories: "Istraži priče" },
-  en: { magazine: "Magazine", pause: "Pause the magazine animation", resume: "Resume the magazine animation", stories: "Explore stories" },
-  tr: { magazine: "Dergi", pause: "Dergi animasyonunu duraklat", resume: "Dergi animasyonunu sürdür", stories: "Hikâyeleri keşfet" },
-  fr: { magazine: "Magazine", pause: "Mettre l’animation du magazine en pause", resume: "Reprendre l’animation du magazine", stories: "Explorer les récits" },
-  de: { magazine: "Magazin", pause: "Magazinanimation pausieren", resume: "Magazinanimation fortsetzen", stories: "Geschichten entdecken" },
-  es: { magazine: "Revista", pause: "Pausar la animación de la revista", resume: "Reanudar la animación de la revista", stories: "Explorar historias" },
-  el: { magazine: "Περιοδικό", pause: "Παύση κίνησης του περιοδικού", resume: "Συνέχιση κίνησης του περιοδικού", stories: "Εξερεύνηση ιστοριών" },
-  ar: { magazine: "مجلة", pause: "إيقاف حركة المجلة مؤقتًا", resume: "استئناف حركة المجلة", stories: "اكتشف القصص" }
+export type MagazineStory = {
+  id: number;
+  title: string;
+  href: string;
+  imageUrl: string;
+  alt?: string;
+  caption?: string;
+  photo?: PhotoPlacement;
+  sectionLabel?: string;
+  dateLabel?: string;
+  readingLabel?: string;
 };
 
-/** A desktop composition using the article images already supplied to the page. */
+const headings: Record<Lang, string> = {
+  sr: "Magazin", en: "Magazine", tr: "Dergi", fr: "Magazine", de: "Magazin", es: "Revista", el: "Περιοδικό", ar: "مجلة",
+};
+
 export function EditorialMagazine({ stories, lang }: { stories: MagazineStory[]; lang: Lang }) {
-  const ref = useRef<HTMLElement>(null);
-  const [desktop, setDesktop] = useState(false);
-  const [reduced, setReduced] = useState(true);
-  const [visible, setVisible] = useState(false);
-  const [foreground, setForeground] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const pages = stories.filter(story => story.imageUrl && story.title).slice(0, 3);
-  const labels = copy[lang];
+  const [failed, setFailed] = useState<string[]>([]);
+  const pages = stories.filter(item => item.title?.trim() && item.href && item.imageUrl && !failed.includes(item.imageUrl)).slice(0, 3);
+  const sequence = usePhotoSequence(pages.length, 1, 9000);
+  if (!sequence.mounted) return null;
 
-  useEffect(() => {
-    const wide = window.matchMedia("(min-width: 1101px)");
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => {
-      setDesktop(wide.matches);
-      setReduced(motion.matches);
-      setForeground(document.visibilityState === "visible");
-    };
-    update();
-    wide.addEventListener("change", update);
-    motion.addEventListener("change", update);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      wide.removeEventListener("change", update);
-      motion.removeEventListener("change", update);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, []);
-
-  useEffect(() => {
-    setVisible(false);
-    if (!desktop || !ref.current || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.12 });
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, [desktop]);
-
-  // No magazine markup or image downloads on single-column/mobile viewports.
-  if (!desktop || !pages.length) return null;
-  const playing = visible && foreground && !paused && !reduced;
-
-  return <section ref={ref} className={`panel ${styles.magazine}`} data-playing={playing} data-reduced={reduced} aria-label={`Avangarda ${labels.magazine}`}>
-    <header className={styles.header}>
-      <div><span className={styles.kicker}>{labels.magazine}</span><h2>Avangarda</h2></div>
-      {!reduced ? <button type="button" className={styles.control} onClick={() => setPaused(value => !value)} aria-label={paused ? labels.resume : labels.pause} aria-pressed={paused}>
-        <span aria-hidden="true">{paused ? "▶" : "Ⅱ"}</span>
-      </button> : null}
-    </header>
-    <div className={styles.stage} aria-hidden="true" dir="ltr">
-      <div className={styles.shadow} />
-      <div className={styles.underlay}><span>HUMAN RIGHTS<br />RAW AND REAL</span><div className={styles.rules} /><strong>A</strong></div>
-      {pages.map((story, index) => <div key={story.id} className={styles.leaf} style={{ "--leaf": index } as CSSProperties}>
-        <div className={styles.front}>
-          <span className={styles.masthead}>Avangarda</span>
-          <span className={styles.issue}>{String(index + 1).padStart(2, "0")} / HUMAN RIGHTS</span>
-          <EditorialPhoto photo={story.photo} className={styles.photo} src={story.imageUrl} alt="" loading="lazy" decoding="async" />
-          <strong className={styles.headline} dir={lang === "ar" ? "rtl" : "ltr"}>{story.title}</strong>
-          <span className={styles.folio}>RAW AND REAL · {String(index + 1).padStart(2, "0")}</span>
+  const story = pages[sequence.index];
+  const meta = [story.sectionLabel, story.dateLabel].filter(Boolean).join(" · ");
+  return <section {...sequence.section} className={styles.block} dir={lang === "ar" ? "rtl" : "ltr"}
+    aria-label={`Avangarda ${headings[lang]}`} data-magazine data-active-id={story.id}>
+    {sequenceHeader(headings[lang], lang, sequence)}
+    <a href={story.href} className={styles.cover} aria-live={sequence.playing ? "off" : "polite"} aria-atomic="true">
+      <span className={styles.folio} aria-hidden="true" dir="ltr">
+        <strong>Avangarda</strong>
+        <span>{folio(sequence.index + 1)} / {folio(pages.length)}</span>
+      </span>
+      <div className={styles.paper}>
+        <EditorialPhoto key={story.id} photo={story.photo} className={styles.photo} src={story.imageUrl}
+          alt={story.alt || ""} title={story.caption} loading="lazy" decoding="async" onError={() => setFailed(urls => [...urls, story.imageUrl])} />
+        <div className={styles.title}>
+          {meta && <span className={styles.mini}>{meta}</span>}
+          <h3>{story.title}</h3>
         </div>
-        <div className={styles.back}><span className={styles.masthead}>Avangarda</span><div className={styles.rules} /><strong className={styles.initial}>A</strong><span>HUMAN RIGHTS<br />RAW AND REAL</span></div>
-      </div>)}
-      <div className={styles.spine} />
-    </div>
-    <a className={styles.archive} href={withLang("/archive", lang)}>{labels.stories}<span aria-hidden="true">↗</span></a>
+      </div>
+    </a>
+    {photoFooter(lang, "read", story.href, story.readingLabel)}
   </section>;
 }

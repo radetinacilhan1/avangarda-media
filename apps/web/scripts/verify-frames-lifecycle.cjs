@@ -70,6 +70,7 @@ function mount({ wide = false, reduced = false, lang = "en", stories = suppliedS
   };
   const { jsx } = require("./photo-fixture.cjs");
   const imported = name => name === "react" ? react : name === "react/jsx-runtime" ? { jsx, jsxs: jsx }
+    : name === "./photo-sequence" ? require("./sequence-fixture.cjs")(imported, window, document, observerAvailable ? IntersectionObserver : undefined)
     : name === "@/components/editorial-photo" ? require("./photo-fixture.cjs")
     : name.endsWith(".css") ? { default: new Proxy({}, { get: (_, property) => property }) }
     : (() => { throw new Error(`Unexpected runtime import: ${name}`); })();
@@ -107,7 +108,8 @@ function mount({ wide = false, reduced = false, lang = "en", stories = suppliedS
     get caption() { return flatten(tree).find(node => node.props.className === "caption" && node.props["data-active"]); },
     intersect(value) { observer.callback([{ isIntersecting: value }]); flush(); },
     background(value) { document.visibilityState = value ? "hidden" : "visible"; documentEvents.get("visibilitychange")(); flush(); },
-    pause() { flatten(tree).find(node => node.props.className === "control").props.onClick(); flush(); },
+    pause() { flatten(tree).find(node => node.props.className === "pause").props.onClick(); flush(); },
+    arrow(direction) { flatten(tree).find(node => node.props.className === direction).props.onClick(); flush(); },
     choose(index) { flatten(tree).filter(node => node.props.className === "frame")[index].props.onClick(); flush(); },
     hover(value) { tree.props[value ? "onPointerEnter" : "onPointerLeave"](); flush(); },
     focus(value, remainsInside = false) {
@@ -124,13 +126,13 @@ function checkMatching(state, stories = suppliedStories) {
   const selected = stories.find(story => story.id === state.selected);
   const links = state.caption.props.children;
   assert.equal(links[0].props.children, selected.title, "Displayed title belongs to the selected photograph");
-  assert.ok(links.every(link => link.props.href === selected.href), "Title and read links lead to the selected article");
+  assert.equal(state.caption.props.href, selected.href, "One title link leads to the selected article");
   const activePhoto = state.nodes.find(node => node.props.className === "frame" && node.props["data-active"]);
-  const image = activePhoto.props.children.props.children[0];
+  const image = activePhoto.props.children[0];
   assert.equal(image.props.src, selected.imageUrl, "The highlighted photo belongs to the displayed title");
   for (const caption of state.nodes.filter(node => node.props.className === "caption" && !node.props["data-active"])) {
     assert.equal(caption.props["aria-hidden"], true);
-    assert.ok(caption.props.children.every(link => link.props.tabIndex === -1), "Inactive article links never enter keyboard focus");
+    assert.equal(caption.props.tabIndex, -1, "Inactive article links never enter keyboard focus");
   }
 }
 
@@ -146,26 +148,26 @@ assert.deepEqual(state.nodes.filter(node => node.type === "img").map(node => nod
 assert.ok(state.nodes.filter(node => node.type === "img").every(node => node.props.loading === "lazy" && node.props.alt === ""));
 checkMatching(state);
 state.intersect(true); assert.equal(state.timers.size, 1);
-state.advance(8999); assert.equal(state.selected, 34);
-state.advance(1); assert.equal(state.selected, 28); checkMatching(state);
+state.advance(8999); assert.equal(state.selected, 25);
+state.advance(1); assert.equal(state.selected, 34); checkMatching(state);
+state.advance(9000); assert.equal(state.selected, 28); checkMatching(state);
 state.advance(9000); assert.equal(state.selected, 25); checkMatching(state);
-state.advance(9000); assert.equal(state.selected, 34); checkMatching(state);
-state.intersect(false); state.advance(90000); assert.equal(state.selected, 34); assert.equal(state.timers.size, 0);
-state.intersect(true); state.background(true); state.advance(90000); assert.equal(state.selected, 34); assert.equal(state.timers.size, 0);
-state.background(false); state.advance(9000); assert.equal(state.selected, 28); checkMatching(state);
+state.intersect(false); state.advance(90000); assert.equal(state.selected, 25); assert.equal(state.timers.size, 0);
+state.intersect(true); state.background(true); state.advance(90000); assert.equal(state.selected, 25); assert.equal(state.timers.size, 0);
+state.background(false); state.advance(9000); assert.equal(state.selected, 34); checkMatching(state);
 state.pause(); state.intersect(false); state.intersect(true); state.background(true); state.background(false);
 assert.equal(state.tree.props["data-playing"], false, "Manual pause survives page and panel visibility changes");
-state.advance(90000); assert.equal(state.selected, 28);
-state.pause(); state.hover(true); state.advance(90000); assert.equal(state.selected, 28);
-state.hover(false); state.focus(true); state.advance(90000); assert.equal(state.selected, 28);
-state.focus(false, true); assert.equal(state.tree.props["data-playing"], false, "Moving focus within the panel stays paused");
-state.focus(false); state.advance(9000); assert.equal(state.selected, 25);
-state.choose(0); state.advance(90000); assert.equal(state.selected, 34); checkMatching(state);
-assert.equal(state.nodes.find(node => node.props.className === "control").props["aria-pressed"], true, "Manual photo selection pauses until the user resumes");
-state.pause(); state.motionMedia.change(true); assert.equal(state.timers.size, 0);
 state.advance(90000); assert.equal(state.selected, 34);
+state.pause(); state.hover(true); state.advance(90000); assert.equal(state.selected, 34);
+state.hover(false); state.focus(true); state.advance(90000); assert.equal(state.selected, 34);
+state.focus(false, true); assert.equal(state.tree.props["data-playing"], false, "Moving focus within the panel stays paused");
+state.focus(false); state.advance(9000); assert.equal(state.selected, 28);
+state.choose(0); state.advance(90000); assert.equal(state.selected, 34); checkMatching(state);
+assert.equal(state.nodes.find(node => node.props.className === "pause").props["aria-pressed"], true, "Manual photo selection pauses until the user resumes");
+state.pause(); state.motionMedia.change(true); assert.equal(state.timers.size, 0);
+state.advance(90000); assert.equal(state.selected, 34, "Enabling reduced motion keeps the manually selected frame");
 assert.equal(state.tree.props["data-reduced"], true);
-assert.equal(state.nodes.some(node => node.props.className === "control"), false);
+assert.equal(state.nodes.some(node => node.props.className === "pause"), false);
 state.choose(1); checkMatching(state); assert.equal(state.selected, 28, "Static frames remain manually selectable");
 state.motionMedia.change(false); state.pause();
 const desktopObserver = state.observer;
@@ -176,23 +178,23 @@ assert.equal(state.desktopMedia.events.size, 0); assert.equal(state.motionMedia.
 assert.ok(state.observerHistory.every(instance => instance.disconnected));
 
 const reduced = mount({ wide: true, reduced: true }); reduced.intersect(true); reduced.advance(90000);
-assert.equal(reduced.selected, 34); assert.equal(reduced.tree.props["data-playing"], false); reduced.unmount();
+assert.equal(reduced.selected, 25); reduced.arrow("next"); assert.equal(reduced.selected, 34); checkMatching(reduced); reduced.arrow("previous"); assert.equal(reduced.selected, 25); assert.equal(reduced.tree.props["data-playing"], false); reduced.unmount();
 const unsupported = mount({ wide: true, observerAvailable: false }); unsupported.advance(90000);
-assert.equal(unsupported.selected, 34); assert.equal(unsupported.timers.size, 0); unsupported.unmount();
+assert.equal(unsupported.selected, 25); assert.equal(unsupported.timers.size, 0); unsupported.unmount();
 const invalid = mount({ wide: true, stories: [{ id: 2, title: "No article link", imageUrl: "/unlinked.jpg", href: "" }] });
 assert.equal(invalid.tree, null); assert.equal(invalid.observerHistory.length, 0);
 invalid.replaceStories(suppliedStories); assert.equal(invalid.tree.type, "section"); assert.equal(invalid.observerHistory.length, 1);
 invalid.intersect(true); invalid.unmount(); assert.equal(invalid.timers.size, 0, "Unmount clears a running interval");
 const single = mount({ wide: true, stories: suppliedStories.slice(0, 1) }); single.intersect(true);
-assert.equal(single.timers.size, 0); assert.equal(single.nodes.some(node => node.props.className === "control"), false); single.unmount();
+assert.equal(single.timers.size, 0); assert.equal(single.nodes.some(node => node.props.className === "pause"), false); single.unmount();
 for (const language of ["sr", "en", "tr", "fr", "de", "es", "el", "ar"]) {
   const translated = suppliedStories.map(story => ({ ...story, href: story.href.replace("/en/", `/${language}/`) }));
   const localized = mount({ wide: true, lang: language, stories: translated });
   assert.ok(localized.tree.props["aria-label"].length > 5);
   assert.equal(localized.tree.props.dir, language === "ar" ? "rtl" : "ltr");
   checkMatching(localized, translated);
-  const before = localized.nodes.find(node => node.props.className === "control").props["aria-label"];
-  localized.pause(); assert.notEqual(localized.nodes.find(node => node.props.className === "control").props["aria-label"], before);
+  const before = localized.nodes.find(node => node.props.className === "pause").props["aria-label"];
+  localized.pause(); assert.notEqual(localized.nodes.find(node => node.props.className === "pause").props["aria-label"], before);
   localized.choose(2); checkMatching(localized, translated); localized.unmount();
 }
 console.log("Frames lifecycle passed: supplied photo/title/link matching, 9-second cycle, mobile omission, visible/background/manual/focus/hover/reduced pause, cleanup, optional data and all eight languages.");

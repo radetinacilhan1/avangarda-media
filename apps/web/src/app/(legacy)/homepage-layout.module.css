@@ -36,6 +36,13 @@
 }
 /* A translated word must not set the intrinsic width of the phone's stack. */
 @media (max-width: 740px) {
+  /* Long words in translated editorial cards must stay within the phone grid. */
+  .editorialCards:global(.feature-cluster),
+  .editorialCards :global(.feature-stack) {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
   .spotlight :global(.article-lead__content) { inline-size: 100%; padding: 26px 22px; }
   .spotlight :global(.article-lead__image-wrap) { padding-block-start: 140px; }
   .spotlight :global(.article-lead__title) { font-size: clamp(1.65rem, 5.5vw, 2.1rem); line-height: 1.14; }

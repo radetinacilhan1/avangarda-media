@@ -4,6 +4,8 @@ import type { HeaderNavItem, HeaderNavKey } from "@/components/desktop-navigatio
 import { HeaderClock } from "@/components/header-clock";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { MobileHeaderMenu } from "@/components/mobile-header-menu";
+import { MastheadSearch } from "@/components/masthead-search";
+import type { ReactNode } from "react";
 import { SocialLinks } from "@/components/social-links";
 import { SiteHeaderLayout } from "@/components/site-header-layout";
 import { ThemeSwitcher } from "@/components/theme-switcher";
@@ -16,6 +18,7 @@ import type { Lang } from "@/lib/i18n";
 import { getDictionary, withLang } from "@/lib/i18n";
 import { getStoryMapLabel } from "@/lib/story-map";
 import styles from "./site-header.module.css";
+import mast from "./masthead.module.css";
 
 type SiteHeaderProps = {
   lang: Lang;
@@ -23,10 +26,40 @@ type SiteHeaderProps = {
   activeNav?: HeaderNavKey | null;
   eyebrow?: string;
   searchQuery?: string;
+  editorialQuote?: string;
 };
 
-export function SiteHeader({ lang, currentPath, activeNav = null, eyebrow, searchQuery = "" }: SiteHeaderProps) {
+const mastheadCopy = {
+  sr: ["Beograd", "Podrži"],
+  en: ["Belgrade", "Support"],
+  tr: ["Belgrad", "Destekle"],
+  fr: ["Belgrade", "Soutenir"],
+  de: ["Belgrad", "Unterstützen"],
+  es: ["Belgrado", "Apoya"],
+  el: ["Βελιγράδι", "Στήριξε"],
+  ar: ["بلغراد", "ادعمنا"],
+} satisfies Record<Lang, [string, string]>;
+
+function MastheadLayout({ children }: { children: ReactNode }) {
+  return <div className={`site-header__inner ${mast.inner}`}>{children}</div>;
+}
+
+// The strip supplies its own quotation mark. Preserve punctuation within the
+// sentence, including any nested quotes and unpaired editorial marks.
+function mastheadQuote(text = "") {
+  const value = text.trim();
+  const pairs = ["„“", "“”", "«»", "»«", '""'];
+  return value.length >= 2 && pairs.includes(value[0] + value[value.length - 1])
+    ? value.slice(1, -1).trim()
+    : value;
+}
+
+export function SiteHeader({ lang, currentPath, activeNav = null, eyebrow, searchQuery = "", editorialQuote }: SiteHeaderProps) {
   const t = getDictionary(lang);
+  const home = currentPath === "/";
+  const Layout = home ? MastheadLayout : SiteHeaderLayout;
+  const [city, support] = mastheadCopy[lang];
+  const quote = mastheadQuote(editorialQuote);
   const aboutGroup = getAboutNavigationGroup(lang);
   const galleryLabel = getGalleryLabel(lang);
   const storyMapLabel = getStoryMapLabel(lang);
@@ -62,10 +95,10 @@ export function SiteHeader({ lang, currentPath, activeNav = null, eyebrow, searc
   ];
 
   return (
-    <header className={`site-header site-header--${lang}`}>
-      <SiteHeaderLayout>
+    <header className={`site-header site-header--${lang}${home ? " " + mast.header : ""}`}>
+      <Layout>
         <BrandLockup href={withLang("/", lang)} eyebrow={eyebrow || t.brandEyebrow} />
-        <div className="site-header__signal-line" aria-hidden="true" />
+        {!home && <div className="site-header__signal-line" aria-hidden="true" />}
 
         <MobileHeaderMenu
           lang={lang}
@@ -78,21 +111,38 @@ export function SiteHeader({ lang, currentPath, activeNav = null, eyebrow, searc
           searchQuery={searchQuery}
           clock={<HeaderClock lang={lang} />}
           socialLinks={<SocialLinks lang={lang} />}
-          languageSlot={
-            <div className="site-header__language-slot">
-              <LanguageSwitcher currentPath={currentPath} activeLang={lang} />
+          desktopUtility={home ? (
+            <div className={mast.strip}>
+              {quote && <p className={mast.quote}><span aria-hidden="true">“</span><bdi>{quote}</bdi></p>}
+              <div className={mast.time}>{city} <HeaderClock lang={lang} /></div>
+              <LanguageSwitcher currentPath={currentPath} activeLang={lang} masthead />
+              <ThemeSwitcher lang={lang} masthead />
+              <a href={withLang("/podrzi", lang)} className={mast.support}>
+                {support}
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 19 19 5M5 5h14v14" />
+                </svg>
+              </a>
             </div>
-          }
-          themeSlot={
-            <div className="site-header__theme-slot">
-              <ThemeSwitcher lang={lang} />
-            </div>
-          }
+          ) : (
+            <>
+              <HeaderClock lang={lang} />
+              <div className="site-header__language-slot">
+                <LanguageSwitcher currentPath={currentPath} activeLang={lang} />
+              </div>
+              <div className="site-header__theme-slot">
+                <ThemeSwitcher lang={lang} />
+              </div>
+            </>
+          )}
         />
 
-        <div className={`site-header__bottomline ${styles.bottomline}`}>
-          <DesktopNavigation items={navItems} activeNav={activeNav} lang={lang} />
-          <form action="/search" method="get" autoComplete="off" className={`header-search ${styles.search}`}>
+        <div className={`site-header__bottomline ${home ? mast.bottomline : styles.bottomline}`}>
+          <DesktopNavigation items={navItems} activeNav={activeNav} lang={lang} masthead={home} />
+          {home ? (
+            <MastheadSearch lang={lang} label={t.navSearch} placeholder={t.searchPlaceholder} query={searchQuery} />
+          ) : (
+            <form action="/search" method="get" autoComplete="off" className={`header-search ${styles.search}`}>
             <input type="hidden" name="lang" value={lang} />
             <input
               type="search"
@@ -107,9 +157,10 @@ export function SiteHeader({ lang, currentPath, activeNav = null, eyebrow, searc
             <button className="header-search__button" type="submit">
               {t.navSearch}
             </button>
-          </form>
+            </form>
+          )}
         </div>
-      </SiteHeaderLayout>
+      </Layout>
     </header>
   );
 }

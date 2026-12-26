@@ -21,7 +21,10 @@ const suppliedGalleries = [
   { id: 34, title: "A published gallery", imageUrl: "/medium-gallery-34.jpg", slug: "gallery-34" },
   { id: 28, title: "The second gallery with a significantly longer unchanged title to reserve caption height", imageUrl: "/medium-gallery-28.jpg", slug: "gallery-28" },
   { id: 25, title: "Third gallery", imageUrl: "/small-gallery-25.jpg", slug: "gallery-25" }
-];
+].map((item, index) => ({
+  ...item, countLabel: String(index + 1), dateLabel: "2026",
+  photos: Array.from({ length: index + 1 }, (_, i) => ({ imageUrl: i ? `/small-${index}-${i}.jpg` : item.imageUrl, photo: {}, alt: "" })),
+}));
 
 function mount({ wide = false, reduced = false, lang = "en", galleries = suppliedGalleries, observerAvailable = true, background = false } = {}) {
   let cursor = 0, dirty = true, tree, observer, unmounted = false, now = 0, timerId = 0;
@@ -82,6 +85,7 @@ function mount({ wide = false, reduced = false, lang = "en", galleries = supplie
   };
   const { jsx } = require("./photo-fixture.cjs");
   const imported = name => name === "react" ? react : name === "react/jsx-runtime" ? { jsx, jsxs: jsx }
+    : name === "./photo-sequence" ? require("./sequence-fixture.cjs")(imported, window, document, observerAvailable ? IntersectionObserver : undefined)
     : name === "@/components/editorial-photo" ? require("./photo-fixture.cjs")
     : name === "@/lib/i18n" ? { withLang: (href, language) => `/${language}${href}` }
     : name.endsWith(".css") ? { default: new Proxy({}, { get: (_, property) => property }) }
@@ -137,12 +141,13 @@ function checkMatching(state, galleries = suppliedGalleries, lang = "en") {
   const selected = galleries.find(gallery => gallery.id === state.selected);
   assert(selected, "The active identity belongs to a supplied published gallery");
   const images = state.nodes.filter(node => node.type === "img");
-  assert.equal(images.length, 1, "Only the active gallery photograph can be requested by the browser");
+  assert.deepEqual(images.map(node => node.props.src), selected.photos.map(photo => photo.imageUrl), "Only the active gallery contact sheet is loaded");
+  assert.equal(state.nodes.find(node => node.props.className === "count").props.children, selected.countLabel);
   assert.equal(images[0].props.src, selected.imageUrl);
   assert.equal(images[0].props.alt, selected.title);
   assert.equal(images[0].props.loading, "lazy");
   assert.equal(images[0].props.decoding, "async");
-  assert.equal(images[0].props.width, "640"); assert.equal(images[0].props.height, "480");
+  assert.equal(images[0].props.width, 640); assert.equal(images[0].props.height, 480);
   const photoLink = state.nodes.find(node => node.props.className === "photograph");
   assert.equal(photoLink.props.href, `/${lang}/galerije/${selected.slug}`);
   const captions = state.nodes.filter(node => node.props.className === "caption");
@@ -151,10 +156,9 @@ function checkMatching(state, galleries = suppliedGalleries, lang = "en") {
     const caption = captions[index], active = galleries[index].id === selected.id;
     assert.equal(caption.props["data-active"], active);
     assert.equal(caption.props["aria-hidden"], !active);
-    const links = caption.props.children;
-    assert.equal(links[0].props.children, galleries[index].title);
-    assert(links.every(link => link.props.href === `/${lang}/galerije/${galleries[index].slug}`));
-    assert(links.every(link => active ? link.props.tabIndex === undefined : link.props.tabIndex === -1), "Inactive links never enter the keyboard sequence");
+    assert.equal(caption.props.children[0].props.children, galleries[index].title);
+    assert.equal(caption.props.href, `/${lang}/galerije/${galleries[index].slug}`);
+    assert.equal(caption.props.tabIndex, active ? undefined : -1, "Inactive links never enter the keyboard sequence");
   }
   assert.equal(captions.filter(caption => caption.props["data-active"]).length, 1);
 }
@@ -217,7 +221,7 @@ function lifecycleChecks() {
   responsiveInteraction.unmount();
   const unsupported = mount({ wide: true, observerAvailable: false }); unsupported.advance(60000);
   assert.equal(unsupported.selected, 34); assert.equal(unsupported.timers.size, 0); unsupported.unmount();
-  const invalid = mount({ wide: true, galleries: [{ id: 1, title: "Missing image", slug: "missing", imageUrl: "" }] });
+  const invalid = mount({ wide: true, galleries: [{ id: 1, title: "Missing image", slug: "missing", photos: [] }] });
   assert.equal(invalid.tree, null); invalid.replaceGalleries(suppliedGalleries); invalid.intersect(true); checkMatching(invalid);
   invalid.next(); invalid.replaceGalleries(suppliedGalleries.slice(0, 1)); checkMatching(invalid, suppliedGalleries.slice(0, 1)); assert.equal(invalid.timers.size, 0);
   invalid.replaceGalleries([]); assert.equal(invalid.tree, null); assert.equal(invalid.timers.size, 0); invalid.unmount();
@@ -230,8 +234,9 @@ function lifecycleChecks() {
     const pauseLabel = localized.nodes.find(node => node.props.className === "pause").props["aria-label"];
     localized.pause(); assert.notEqual(localized.nodes.find(node => node.props.className === "pause").props["aria-label"], pauseLabel);
     localized.next(); checkMatching(localized, galleries, lang);
-    assert.equal(localized.nodes.find(node => node.props.className === "next").props.children.props.children, lang === "ar" ? "←" : "→");
-    assert.equal(localized.nodes.find(node => node.props.className === "previous").props.children.props.children, lang === "ar" ? "→" : "←");
+    const iconPath = direction => localized.nodes.find(node => node.props.className === direction).props.children.props.children.props.d;
+    assert.notEqual(iconPath("next"), iconPath("previous"));
+    assert.equal(localized.nodes.find(node => node.props.className === "footer").props.children[0].props.href, `/${lang}/galerije`);
     localized.unmount();
   }
 }
@@ -244,6 +249,7 @@ async function queryChecks() {
     return row ? { ...(row.attributes || row), ...(row.id != null ? { id: row.id } : {}) } : null;
   };
   const strapi = {
+    formatDisplayDate: (value, lang) => lang + "/" + value,
     strapiGet: async url => {
       calls.push(url);
       if (typeof response === "function") return response(url);
@@ -270,22 +276,39 @@ async function queryChecks() {
     const previews = await fetchPreviews(lang);
     assert.equal(calls.length, 2, "The public collection and its explicit empty tail use the existing cached strapiGet path");
     assert.deepEqual(Array.from(previews, preview => preview.id), [1, 2, 3]);
-    assert.deepEqual(Array.from(previews, preview => preview.imageUrl), ["https://cms.example.test/photo-1-medium.jpg", "https://cms.example.test/share-medium.jpg", "https://cms.example.test/small-only.jpg"]);
+    assert.deepEqual(Array.from(previews, preview => preview.photos[0].imageUrl), ["https://cms.example.test/photo-1-medium.jpg", "https://cms.example.test/share-medium.jpg", "https://cms.example.test/small-only.jpg"]);
     assert.equal(previews[0].title, lang === "sr" ? "Base 1" : `${localizedTitles[lang]} 1`);
-    assert(previews.every(preview => Object.keys(preview).sort().join() === "id,imageUrl,photo,slug,title"), "Only overview props reach the client component");
-    assert(previews.every(preview => Object.keys(preview.photo).sort().join() === "height,rotation,width"));
+    assert(previews.every(preview => Object.keys(preview).sort().join() === "countLabel,dateLabel,id,photos,slug,title"), "Only overview props reach the client component");
+    assert(previews.every(preview => Object.keys(preview.photos[0].photo).sort().join() === "height,rotation,width"));
     const query = new URL(calls[0], "https://cms.example.test").searchParams;
     const fields = Array.from(query).filter(([key]) => /^fields\[/.test(key)).map(([, value]) => value).sort();
-    assert.deepEqual(fields, ["publishedAt", "shareImageRotation", "slug", "title", ...(lang === "sr" ? [] : [`title_${lang}`])].sort(), "Projection uses base plus requested title, never every translation");
+    assert.deepEqual(fields, ["galleryDate", "publishedAt", "shareImageRotation", "slug", "title", ...(lang === "sr" ? [] : [`title_${lang}`])].sort(), "Projection uses base plus requested title, never every translation");
     assert.equal(query.get("populate[images][fields][1]"), "rotation");
     assert.equal(query.get("filters[publishedAt][$notNull]"), "true");
     assert.equal(query.get("limit"), "100"); assert.equal(query.get("start"), "0");
     assert.equal(Array.from(query).some(([key]) => key.startsWith("pagination[")), false, "The actual custom entityService controller consumes flat start/limit");
     assert.equal(query.get("sort[0]"), "order:asc"); assert.equal(query.get("sort[1]"), "galleryDate:desc"); assert.equal(query.get("sort[2]"), "id:asc");
-    assert(!Array.from(query).some(([key, value]) => value === "*" || /description|caption|body|content|relatedArticles|authors|locations|topics|seo/i.test(key + value)), "No full articles, metadata collections, captions or gallery bodies are requested");
+    assert(!Array.from(query).some(([key, value]) => value === "*" || /description|body|content|relatedArticles|authors|locations|topics|seo/i.test(key + value)), "No full articles, metadata collections or gallery bodies are requested");
   }
   response = { data: [record(1, { images: [{ rotation: 90, image: media("first") }] }), record(2, { images: [], shareImageRotation: 270, shareImage: media("other") })], meta: {} };
-  assert.deepEqual((await fetchPreviews("sr")).map(item => item.photo.rotation), [90, 270]);
+  assert.deepEqual((await fetchPreviews("sr")).map(item => item.photos[0].photo.rotation), [90, 270]);
+  response = { data: [record(1, { galleryDate: "2026-06-04", images: [
+    { id: 1, image: media("cover"), altText_en: "Localized", caption_en: "Credit" },
+    { id: 1, image: media("cover") }, { id: 2, image: media("cover") },
+    { id: 3, image: media("second") }, { id: 4, image: media("third") },
+    { id: 5, image: media("last") }, { id: 6, image: null },
+  ] })] };
+  const [sheet] = await fetchPreviews("en");
+  assert.equal(sheet.dateLabel, "en/2026-06-04");
+  assert.equal(sheet.countLabel, "5 images", "Repeated assets are valid gallery placements, repeated rows are not");
+  assert.deepEqual(sheet.photos.map(photo => photo.imageUrl.split("/").pop()), ["cover-medium.jpg", "second-small.jpg", "last-small.jpg"]);
+  assert.equal(sheet.photos[0].alt, "Localized");
+  assert.equal(sheet.photos[0].caption, "Credit");
+  assert.equal((await fetchPreviews("ar"))[0].countLabel, "5 صور");
+  assert.equal((await fetchPreviews("tr"))[0].countLabel, "5 fotoğraf");
+  assert.equal((await fetchPreviews("es"))[0].countLabel, "5 imágenes");
+  response = { data: [record(1, { images: Array.from({ length: 45 }, (_, i) => ({ id: i, image: media(String(i)) })) })] };
+  assert.equal((await fetchPreviews("ar"))[0].countLabel, "45 صورة");
   response = { data: [record(1, { title_en: "" })], meta: {} };
   assert.equal((await fetchPreviews("en"))[0].title, "Base 1", "Blank translation keeps the existing base-title fallback");
   calls.length = 0; response = { data: [], meta: {} };
@@ -312,11 +335,11 @@ async function queryChecks() {
   response = () => { throw new Error("fixture CMS unavailable"); };
   await assert.rejects(fetchPreviews("en"), /CMS unavailable/, "CMS errors propagate to the caller's existing optional-module fallback without dummy media");
   response = { data: [record(1, { images: [{ image: { data: { id: 100, attributes: {} } } }], shareImage: media("usable-share") })], meta: {} };
-  assert.equal((await fetchPreviews("en"))[0]?.imageUrl, "https://cms.example.test/usable-share-medium.jpg", "An unusable first-image object must not hide a valid existing share photograph");
+  assert.equal((await fetchPreviews("en"))[0]?.photos[0].imageUrl, "https://cms.example.test/usable-share-medium.jpg", "An unusable first-image object must not hide a valid existing share photograph");
 }
 
 async function main() {
   lifecycleChecks(); await queryChecks();
-  console.log("Desktop gallery checks passed: 0/1/many; one active lazy photograph; six-second circular cycle; mobile/SSR omission and repeated resize cleanup; manual/focus/hover/visibility/reduced pause; listeners/observer cleanup; eight-language titles/links/RTL; caption reservation and inactive focus exclusion; published projected source pagination and optimized-media fallbacks.");
+  console.log("Desktop gallery checks passed: 0/1/many; one contact sheet of up to three active lazy photographs; six-second circular cycle; mobile/SSR omission and repeated resize cleanup; manual/focus/hover/visibility/reduced pause; listeners/observer cleanup; eight-language titles/links/RTL; caption reservation and inactive focus exclusion; published projected source pagination and optimized-media fallbacks.");
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

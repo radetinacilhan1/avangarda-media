@@ -32,8 +32,7 @@ type MobileHeaderMenuProps = {
   searchQuery?: string;
   clock: ReactNode;
   socialLinks: ReactNode;
-  languageSlot: ReactNode;
-  themeSlot: ReactNode;
+  desktopUtility: ReactNode;
 };
 
 type OpenPanel = "menu" | null;
@@ -152,8 +151,7 @@ export function MobileHeaderMenu({
   searchQuery = "",
   clock,
   socialLinks,
-  languageSlot,
-  themeSlot,
+  desktopUtility,
 }: MobileHeaderMenuProps) {
   const [openPanel, setOpenPanel] = useState<OpenPanel>(null);
   const [openGroupKey, setOpenGroupKey] = useState<string | null>(null);
@@ -271,9 +269,7 @@ export function MobileHeaderMenu({
     <div className={`mobile-header-controls ${styles.controls}`}>
       <div className="site-header__topbar">
         <div className="site-header__utility">
-          {clock}
-          {languageSlot}
-          {themeSlot}
+          {desktopUtility}
           <button type="button" ref={triggerRef}
             className={`mobile-header-action mobile-header-action--menu ${styles.trigger}`}
             aria-expanded={menuOpen} aria-controls={menuId} aria-haspopup="dialog"

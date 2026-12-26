@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { Lang } from "@/lib/i18n";
 import styles from "./desktop-navigation.module.css";
+import mast from "./masthead.module.css";
 
 export type HeaderNavKey = "news" | "analysis" | "interview" | "column" | "archive" | "about";
 export type HeaderNavItem = {
@@ -37,10 +38,11 @@ function DestinationIcon({ itemKey }: { itemKey: string }) {
   return <svg className={styles.destinationIcon} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={path} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
-export function DesktopNavigation({ items, activeNav, lang }: {
+export function DesktopNavigation({ items, activeNav, lang, masthead = false }: {
   items: HeaderNavItem[];
   activeNav: HeaderNavKey | null;
   lang: Lang;
+  masthead?: boolean;
 }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const rootRef = useRef<HTMLElement>(null);
@@ -91,15 +93,15 @@ export function DesktopNavigation({ items, activeNav, lang }: {
   };
 
   return (
-    <nav className={`site-nav ${styles.navigation}`} ref={rootRef} aria-label={labels.navigation} data-desktop-nav data-lang={lang}>
+    <nav className={masthead ? mast.categories : `site-nav ${styles.navigation}`} ref={rootRef} aria-label={labels.navigation} data-desktop-nav data-lang={lang}>
       {items.map((item) => {
         const hasChildren = Boolean(item.children?.length);
         const expanded = openKey === item.key;
         const current = activeNav === item.key;
         return (
-          <div key={item.key} className={styles.item} data-nav-key={item.key} data-current={current || undefined} data-open={expanded || undefined}
+          <div key={item.key} className={masthead ? mast.drop : styles.item} data-nav-key={item.key} data-current={current || undefined} data-open={expanded || undefined}
             onPointerEnter={(event) => {
-              if (hasChildren && event.pointerType !== "touch") {
+              if (!masthead && hasChildren && event.pointerType !== "touch") {
                 if (openKey === item.key && openingMethod.current === "click") return;
                 openingMethod.current = "hover";
                 setOpenKey(item.key);
@@ -113,32 +115,34 @@ export function DesktopNavigation({ items, activeNav, lang }: {
               if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenKey((key) => key === item.key ? null : key);
             }}
             onKeyDown={(event) => handleKey(event, item)}>
-            <div className={styles.row}>
-              <a className={`site-nav__link ${styles.link}`} href={item.href} aria-current={current ? "page" : undefined}
+            <div className={masthead ? mast.row : styles.row}>
+              <a className={masthead ? mast.link : `site-nav__link ${styles.link}`} href={item.href} aria-current={current ? "page" : undefined}
                 onFocus={(event) => {
-                  if (hasChildren && event.currentTarget.matches(":focus-visible")) {
+                  if (!masthead && hasChildren && event.currentTarget.matches(":focus-visible")) {
                     openingMethod.current = "focus";
                     setOpenKey(item.key);
                   }
                 }}>
                 <span>{item.label}</span>
-                {hasChildren ? <svg className={styles.parentChevron} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 9 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}
+                {hasChildren && !masthead ? <svg className={styles.parentChevron} viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 9 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}
               </a>
-              {hasChildren ? <button type="button" className={styles.toggle} data-nav-toggle aria-expanded={expanded}
+              {hasChildren ? <button type="button" className={masthead ? mast.toggle : styles.toggle} data-nav-toggle aria-expanded={expanded}
                 aria-controls={`${id}-${item.key}`} aria-label={`${expanded ? labels.close : labels.open}: ${item.label}`}
                 onClick={() => {
-                  const closePinned = openKey === item.key && openingMethod.current === "click";
+                  const closePinned = openKey === item.key && (masthead || openingMethod.current === "click");
                   openingMethod.current = "click";
                   setOpenKey(closePinned ? null : item.key);
                 }}>
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={expanded ? "M6 12h12" : "M6 12h12M12 6v12"} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+                <svg className={masthead ? mast.caret : undefined} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d={masthead ? "m6 9 6 6 6-6" : expanded ? "M6 12h12" : "M6 12h12M12 6v12"} fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button> : null}
             </div>
-            {hasChildren ? <div className={styles.dropdown} id={`${id}-${item.key}`} role="group" aria-label={item.label}
+            {hasChildren ? <div className={masthead ? mast.menu : styles.dropdown} id={`${id}-${item.key}`} role="group" aria-label={item.label}
               hidden={!expanded} data-nav-dropdown>
-              <div className={styles.dropdownHeading}>{item.label}</div>
-              {item.children!.map((child) => <a key={child.key} href={child.href} className={styles.child} data-nav-child onClick={() => setOpenKey(null)}>
-                <DestinationIcon itemKey={child.key} /><span>{child.label}</span>
+              {!masthead && <div className={styles.dropdownHeading}>{item.label}</div>}
+              {item.children!.map((child) => <a key={child.key} href={child.href} className={masthead ? mast.option : styles.child} data-nav-child onClick={() => setOpenKey(null)}>
+                {!masthead && <DestinationIcon itemKey={child.key} />}<span>{child.label}</span>
               </a>)}
             </div> : null}
           </div>

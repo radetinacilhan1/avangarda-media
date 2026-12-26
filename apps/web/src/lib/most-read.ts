@@ -12,10 +12,12 @@ export function rankMostReadArticles<T extends RankedArticle>(articles: T[], lim
     || date(b.publishedAt) - date(a.publishedAt) || b.id - a.id).slice(0, limit);
 }
 
-export function mostReadQuery(lang: Lang) {
+export function mostReadQuery(lang: Lang, includeCovers = true) {
   const fields = ["slug", "title", "publishedAt", "viewCount", ...(lang === "sr" ? [] : [`title_${lang}`])];
+  // The public article controller defaults to full authors and covers if populate
+  // is absent. An explicit empty list requests only the ranking fields.
   return "/api/articles?filters[publishedAt][$notNull]=true&" + fields.map((field, i) => `fields[${i}]=${field}`).join("&")
-    + "&populate[cover][fields][0]=url&populate[cover][fields][1]=formats&populate[cover][fields][2]=width&populate[cover][fields][3]=height"
-    + "&populate[coverMeta][fields][0]=rotation"
+    + (includeCovers ? "&populate[cover][fields][0]=url&populate[cover][fields][1]=formats&populate[cover][fields][2]=width&populate[cover][fields][3]=height"
+      + "&populate[coverMeta][fields][0]=rotation" : "&populate=")
     + "&sort[0]=viewCount:desc&sort[1]=publishedAt:desc&sort[2]=id:desc&limit=5&pagination[pageSize]=5";
 }

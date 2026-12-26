@@ -1,5 +1,8 @@
-import type { Lang } from "@/lib/i18n";
+import { withLang, type Lang } from "@/lib/i18n";
 import type { SignalItem } from "@/lib/signals";
+import { figureValue } from "@/lib/homepage-figures";
+import { formatDisplayDate } from "@/lib/strapi";
+import { HomepageFigures } from "./homepage-figures";
 
 import { SignalCard } from "@/components/signal-card";
 import styles from "./signal-card.module.css";
@@ -27,6 +30,28 @@ export function SignalBlock({
 }: SignalBlockProps) {
   if (!signals.length) {
     return null;
+  }
+
+  if (variant === "homepage") {
+    const items = signals.map(signal => {
+      const label = signal.topicLabel?.trim();
+      const topic = label && signals.filter(s => s.topicLabel?.trim() === label).length === 1 ? label : signal.title;
+      const article = signal.relatedAnalysis;
+      return {
+        id: signal.id,
+        topic,
+        title: signal.title,
+        region: signal.region,
+        year: signal.date?.match(/^\d{4}/)?.[0],
+        date: formatDisplayDate(signal.date, lang),
+        description: signal.description,
+        source: signal.source,
+        sourceUrl: /^https?:\/\//i.test(signal.sourceUrl ?? "") ? signal.sourceUrl : undefined,
+        href: article?.publishedAt && article.slug ? withLang(`/a/${article.slug}`, lang) : undefined,
+        value: figureValue(signal, lang)
+      };
+    });
+    return <HomepageFigures items={items} title={title} lang={lang} />;
   }
 
   return (

@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { canAnimateCounter, counterFrame, COUNTER_DURATION, markCounterSeen } from "@/lib/visible-counter";
 
-export function ImpactCounter({ id, value, locale }: { id: string; value: number | null; locale: string }) {
+export function ImpactCounter({ id, value, locale, unavailable }: {
+  id: string; value: number | null; locale: string; unavailable?: string;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
   const [frame, setFrame] = useState<{ target: number; value: number } | null>(null);
   const valid = typeof value === "number" && Number.isFinite(value) && value >= 0;
-  const format = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(n);
+  const format = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format, [locale]);
   const final = valid ? format(value) : "—";
 
   useEffect(() => {
@@ -33,9 +35,14 @@ export function ImpactCounter({ id, value, locale }: { id: string; value: number
       if (reduced.matches || value === 0) return;
       const start = performance.now();
       setFrame({ target: value, value: 0 });
+      let last = 0;
       const tick = (now: number) => {
         if (now - start >= COUNTER_DURATION) { finish(); return; }
-        setFrame({ target: value, value: counterFrame(value, now - start) });
+        const next = counterFrame(value, now - start);
+        if (last !== next) {
+          last = next;
+          setFrame({ target: value, value: next });
+        }
         raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
@@ -44,9 +51,10 @@ export function ImpactCounter({ id, value, locale }: { id: string; value: number
     return () => { observer.disconnect(); cancelAnimationFrame(raf); reduced.removeEventListener("change", motionChange); };
   }, [id, value, valid]);
 
+  const moving = frame?.target === value;
+  const spoken = moving ? final : !valid ? unavailable : undefined;
   return <span className="impact-counter" ref={ref} data-counter-id={id}>
-    <span className="sr-only">{final}</span>
-    <strong aria-hidden="true" className="impact-counter__reserve">{final}</strong>
-    <strong aria-hidden="true" className="impact-counter__value">{frame?.target === value ? format(frame.value) : final}</strong>
+    {spoken ? <span className="sr-only">{spoken}</span> : null}
+    <strong aria-hidden={spoken ? "true" : undefined} className="impact-counter__value">{moving ? format(frame.value) : final}</strong>
   </span>;
 }
