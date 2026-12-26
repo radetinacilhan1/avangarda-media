@@ -1,6 +1,9 @@
-/* Only the home page replaces the inline search and controls on wide screens. */
+/* The ticker scrolls with the page. Only the masthead stays pinned. */
+.ticker { display: flow-root; padding-block-start: 10px; }
+.ticker + :global(.site-main) { padding-top: 0; }
 .strip { display: none; }
 @media (min-width: 769px) {
+  .ticker { padding-block-start: .5rem; }
   .header.header {
     --mast-ink: #f8f6f1;
     --mast-hi: #ffd02b;
@@ -55,7 +58,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: 1.6cqw;
-    min-height: 3.2rem;
+    min-height: 3rem;
     border-bottom: 1px solid var(--mast-rule);
     font-size: .84rem;
     white-space: nowrap;
@@ -146,8 +149,8 @@
     justify-content: center;
     flex-wrap: wrap;
     gap: 0 1.67cqw;
-    min-height: 6.35rem;
-    padding-block: 1.85rem;
+    min-height: clamp(5.5rem, 7.75cqw, 6rem);
+    padding-block: 1.35rem;
   }
   .link {
     position: relative;
@@ -158,7 +161,7 @@
     text-decoration: none;
     text-transform: uppercase;
   }
-  .categories > :first-child .link, .drop > :is(.row .toggle,.trigger):is(:hover,[aria-expanded=true]),
+  .categories > .drop[data-current] .link, .drop > :is(.row .toggle,.trigger):is(:hover,[aria-expanded=true]),
   .row .toggle:is(:hover,[aria-expanded=true]) { color: var(--mast-hi); }
   .link::after {
     content: "";
@@ -171,6 +174,7 @@
   }
   .link:dir(rtl) { letter-spacing: normal; font-size: 1rem; }
   .link:dir(rtl)::after { transform-origin: right; }
+  .categories > .drop[data-current] .link::after,
   .link:is(:hover,:focus-visible)::after { transform: scaleX(1); }
   .row .toggle { justify-content: center; min-width: 1.58rem; }
   .drop .caret { width: .95rem; height: .95rem; }
@@ -244,7 +248,7 @@
   .strip { gap: 1.35cqw; }
   .strip .trigger, .support, .link { font-size: .765rem; }
   .time { padding-inline-end: .8rem; font-size: .73rem; }
-  .categories { gap: 0 1.08cqw; padding-block: 1.27rem; min-height: 5.4rem; }
+  .categories { gap: 0 1.08cqw; padding-block: .95rem; min-height: 4.875rem; }
   .row .toggle { min-width: 1.32rem; }
   .link { letter-spacing: -.018em; }
   .drop .searchButton { padding-inline: .8rem; gap: .4rem; font-size: .84rem; }

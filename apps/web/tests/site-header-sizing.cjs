@@ -1,105 +1,91 @@
-/* Offline responsive fit checks: node apps/web/tests/site-header-sizing.cjs */
+/* Offline checks for the server-rendered masthead and optional browser layout checks. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
 const ts = require("typescript");
-const filename = path.resolve(__dirname, "../src/components/site-header-sizing.ts");
-const moduleShim = { exports: {} };
-vm.runInNewContext(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText, { module: moduleShim, exports: moduleShim.exports }, { filename });
-const fits = moduleShim.exports.desktopHeaderFits;
-assert.equal(fits({ available: 970, navigation: 687.325, search: 254, gap: 14 }), true, "the observed Spanish desktop row has room for complete controls");
-assert.equal(fits({ available: 850, navigation: 687.325, search: 254, gap: 14 }), false, "narrower layouts must move the entire nav, rather than wrap search alone");
-assert.equal(fits({ available: 957, navigation: 687.325, search: 254, gap: 14 }), false, "fractional rounding needs spare space");
-for (const navigation of [530, 575, 610, 650, 687.325, 715, 740, 780]) {
-  assert.equal(fits({ available: navigation + 300, navigation, search: 275, gap: 14 }), true);
-  assert.equal(fits({ available: navigation + 250, navigation, search: 275, gap: 14 }), false);
-}
-assert.equal(fits({ available: NaN, navigation: 600, search: 260, gap: 14 }), false);
-assert.equal(fits({ available: 0, navigation: 600, search: 260, gap: 14 }), false);
-assert.equal(fits({ available: 1000, navigation: 600, search: 260, gap: -14 }), false);
-const boundary = { navigation: 600, search: 260, gap: 14 };
-assert.equal(fits({ ...boundary, available: 877, wasCompact: false }), true);
-assert.equal(fits({ ...boundary, available: 877, wasCompact: true }), false, "small measurement noise cannot repeatedly re-enter the inline layout");
-assert.equal(fits({ ...boundary, available: 880, wasCompact: true }), true, "a real increase in available width restores the inline layout");
+const { load } = require("../scripts/photo-fixture.cjs");
 
-// Exercise the real component's ResizeObserver/font/language lifecycle with
-// intrinsic dimensions; no browser/CMS access is needed for these checks.
-let cursor = 0, dirty = true, tree, pending = [], renderCount = 0;
-const slots = [], windowEvents = new Map(), fontEvents = new Map(), observers = [], frames = new Map();
-let nextFrame = 0, desktop = true, fontReady;
-const inner = { clientWidth: 1366, css: { columnGap: "22px", gridTemplateColumns: "248px 1096px" }, style: { setProperty() {} } };
-const items = Array.from({ length: 6 }, () => ({ width: 100, getBoundingClientRect() { return { width: this.width }; } }));
-const nav = { children: items, css: { columnGap: "4px", paddingInlineStart: "6px", paddingInlineEnd: "6px", borderInlineStartWidth: "1px", borderInlineEndWidth: "1px" } };
-const button = { width: 100, getBoundingClientRect() { return { width: this.width }; } };
-const search = { css: { columnGap: "10px" }, querySelector: () => button };
-const bottomline = { css: { columnGap: "14px" } };
-inner.querySelector = (selector) => selector === "[data-desktop-nav]" ? nav : selector === ".header-search" ? search : bottomline;
-const document = { documentElement: { css: { fontSize: "16px" } }, fonts: {
-  addEventListener(name, callback) { fontEvents.set(name, callback); },
-  removeEventListener(name) { fontEvents.delete(name); },
-  ready: { then(callback) { fontReady = callback; } },
-} };
-const react = {
-  useRef(initial) { return slots[cursor++] ??= { current: initial }; },
-  useState(initial) { const index = cursor++; slots[index] ??= { value: initial }; return [slots[index].value, (next) => {
-    const value = typeof next === "function" ? next(slots[index].value) : next;
-    if (slots[index].value !== value) { slots[index].value = value; dirty = true; }
-  }]; },
-  useEffect(effect, deps) { const index = cursor++, previous = slots[index]; if (!previous || deps.some((value, i) => value !== previous.deps[i])) pending.push(() => {
-    previous?.cleanup?.(); slots[index] = { deps, cleanup: effect() };
-  }); },
-};
-class ResizeObserver {
-  constructor(callback) { this.callback = callback; this.observed = new Set(); observers.push(this); }
-  observe(element) { this.observed.add(element); }
-  disconnect() { this.observed.clear(); }
+function compile(file, dependencies) {
+  const fileName = path.resolve(__dirname, "../src", file);
+  const code = ts.transpileModule(fs.readFileSync(fileName, "utf8"), {
+    fileName, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true }
+  }).outputText;
+  const module = { exports: {} };
+  new Function("require", "module", "exports", code)(id => {
+    if (id in dependencies) return dependencies[id];
+    if (id.startsWith("@/components/")) return new Proxy({}, { get: (_, key) => String(key) });
+    if (id.endsWith(".css")) return { default: {}, __esModule: true };
+    return load(id);
+  }, module, module.exports);
+  return module.exports;
 }
-const window = { matchMedia: () => ({ matches: desktop }),
-  addEventListener(name, callback) { windowEvents.set(name, callback); },
-  removeEventListener(name) { windowEvents.delete(name); },
-};
-const requestFrame = (callback) => { const id = ++nextFrame; frames.set(id, callback); return id; };
-const cancelFrame = (id) => frames.delete(id);
-const layoutSource = ts.transpileModule(fs.readFileSync(path.resolve(__dirname, "../src/components/site-header-layout.tsx"), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
-const layoutModule = { exports: {} };
-new Function("require", "module", "exports", "window", "document", "getComputedStyle", "ResizeObserver", "requestAnimationFrame", "cancelAnimationFrame", layoutSource)(
-  (name) => name === "react" ? react : name === "react/jsx-runtime" ? { jsx: (type, props) => ({ type, props }) }
-    : name === "./site-header-sizing" ? moduleShim.exports : { default: { inner: "inner" } },
-  layoutModule, layoutModule.exports, window, document, (element) => element.css ?? {}, ResizeObserver, requestFrame, cancelFrame);
-let children = "sr";
-function flush() {
-  let iterations = 0;
-  while (dirty || frames.size) {
-    assert.ok(++iterations < 15, "header resize measurements converge instead of oscillating");
-    while (frames.size) { const [id, callback] = frames.entries().next().value; frames.delete(id); callback(); }
-    if (dirty) { dirty = false; cursor = 0; pending = []; renderCount++; tree = layoutModule.exports.SiteHeaderLayout({ children }); tree.props.ref.current = inner; pending.forEach((effect) => effect()); }
+
+async function verifySharedHeader() {
+  const React = require("react");
+  const calls = [];
+  const content = compile("lib/header-content.ts", {
+    react: { cache: fn => {
+      const cache = new Map();
+      return lang => {
+        if (!cache.has(lang)) cache.set(lang, fn(lang));
+        return cache.get(lang);
+      };
+    } },
+    "@/lib/editorial": {
+      fetchPublishedArticlesWithSource: async (lang, size, projection) => {
+        calls.push([lang, size, projection]);
+        const articles = lang === "de" ? [] : [{ id: 7, title: lang, slug: "story", section: "analysis" }];
+        return { source: "cms", articles };
+      },
+      getEditorialBadges: () => [],
+    },
+    "@/lib/strapi": {
+      unwrapStrapiSingle: result => result.data,
+      strapiGet: async endpoint => {
+        assert.equal(endpoint, "/api/editorial-signal");
+        return { data: { text: "„Stav“", text_en: "“Editorial”", isActive: calls.at(-1)[0] !== "de" } };
+      },
+    },
+    "@/lib/runtime-content": { isDemoContentEnabled: () => false },
+    "@/lib/content": { localizeEditorialSignal: (signal, lang) => ({ ...signal, text: signal["text_" + lang] || signal.text }) },
+    "@/lib/fallback-content": {},
+  });
+  const { SiteHeader } = compile("components/site-header.tsx", {
+    "@/lib/header-content": content,
+    "@/lib/about": { getAboutNavigationGroup: () => ({ href: "/o-nama", children: [] }) },
+    "@/lib/galleries": { getGalleryLabel: () => "Galerije" },
+    "@/lib/human-rights": { getHumanRightsLabel: () => "Prava", getLegalCompassLabel: () => "Kompas" },
+    "@/lib/interactive": { getInteractiveLabel: () => "Interaktivno" },
+    "@/lib/fact-check-copy": { getFactCheckCopy: () => ({ title: "Provera" }) },
+    "@/lib/story-map": { getStoryMapLabel: () => "Mapa" },
+  });
+  const flatten = node => React.isValidElement(node)
+    ? [node, ...flatten(node.props.children), ...flatten(node.props.desktopUtility)]
+    : Array.isArray(node) ? node.flatMap(flatten) : [];
+  for (const lang of ["sr", "en", "de"]) {
+    const data = await content.getHeaderContent(lang);
+    for (const currentPath of ["/", "/section/analysis", "/a/story", "/galerije", "/pravni-kompas", "/search"]) {
+      const nodes = flatten(await SiteHeader({ lang, currentPath, searchQuery: "Beograd" }));
+      const ofType = type => nodes.filter(n => n.type === type);
+      for (const name of ["header", "DesktopNavigation", "MastheadSearch", "MobileHeaderMenu", "BrandLockup"]) {
+        assert.equal(ofType(name).length, 1, currentPath + " " + name);
+      }
+      assert.equal(ofType("DesktopNavigation")[0].props.currentPath, currentPath);
+      assert.equal(ofType("MastheadSearch")[0].props.query, "Beograd");
+      assert.equal(ofType("form").length, 0, "old inline form");
+      assert.equal(ofType("bdi")[0]?.props.children, { sr: "Stav", en: "Editorial" }[lang]);
+      const strips = ofType("LiveSignalStrip");
+      assert.equal(strips.length, lang === "de" ? 0 : 1);
+      if (strips.length) {
+        assert.equal(strips[0].props.items, data.ticker);
+        assert.equal(data.ticker[0].href, "/" + lang + "/a/story");
+      }
+    }
+    assert.equal(calls.filter(([code]) => code === lang).length, 1);
   }
+  console.log("Shared header passed on six routes, including localized and empty editorial feeds.");
 }
-flush();
-assert.equal(tree.props["data-header-compact"], "false");
-inner.clientWidth = 1100; windowEvents.get("resize")(); flush();
-assert.equal(tree.props["data-header-compact"], "true");
-const unchangedCount = renderCount;
-for (let i = 0; i < 10; i++) { observers.at(-1).callback(); flush(); }
-assert.equal(renderCount, unchangedCount, "changing to full-width compact bottomline cannot change the measured inline budget");
-inner.clientWidth = 1366; windowEvents.get("resize")(); flush();
-assert.equal(tree.props["data-header-compact"], "false");
-items.forEach((item) => { item.width = 150; }); fontEvents.get("loadingdone")(); flush();
-assert.equal(tree.props["data-header-compact"], "true", "late font widths update the fit decision");
-items.forEach((item) => { item.width = 100; }); children = "ar"; dirty = true; flush();
-assert.equal(tree.props["data-header-compact"], "false", "new language children refresh intrinsic measurements");
-assert.equal(observers[0].observed.size, 0, "previous language observer is cleaned up");
-desktop = false; inner.clientWidth = 390; windowEvents.get("resize")(); flush();
-assert.equal(tree.props["data-header-compact"], "false", "the existing mobile CSS/menu owns phone layouts");
-slots.forEach((slot) => slot?.cleanup?.()); fontReady();
-assert.equal(frames.size, 0, "a font promise resolving after unmount cannot schedule work");
-assert.equal(windowEvents.size, 0); assert.equal(fontEvents.size, 0); assert.equal(observers.at(-1).observed.size, 0);
-console.log("site-header-sizing: intrinsic whole-control fit, fractional-width hysteresis, resize convergence, late fonts, language changes and lifecycle cleanup passed");
 
 // Optional local regression with real fonts, localized menus and responsive CSS.
 // HEADER_PORT=3000 node tests/site-header-sizing.cjs --browser
@@ -184,8 +170,29 @@ async function verifyRenderedHeaders() {
         await controls.first().waitFor({ state: "hidden" });
         assert(await trigger.evaluate(node => node === node.ownerDocument.activeElement), "Escape returns focus");
       }
+      const quote = await header.locator("p bdi").allTextContents();
+      const ticker = await page.locator(".live-strip__group").first().textContent();
+      await page.goto(origin + "/" + lang + "/section/analysis", { waitUntil: "load", timeout: 90000 });
+      await page.waitForFunction(() => {
+        const time = document.querySelector(".site-header .header-clock__value")?.textContent;
+        return time && time !== "--:--";
+      }, null, { timeout: 10000 });
+      assert.equal(await header.count(), 1);
+      assert.equal(await header.locator(".site-header__signal-line, .header-search").count(), 0);
+      assert.equal(await header.locator("[data-nav-key=analysis][data-current=true] a[aria-current=page]").count(), 1);
+      assert.deepEqual(await header.locator("p bdi").allTextContents(), quote);
+      assert.equal(await page.locator(".live-strip").count(), 1);
+      assert.equal(await page.locator(".live-strip__group").first().textContent(), ticker);
+      const bar = await header.boundingBox();
+      const row = await header.locator("[data-desktop-nav]").boundingBox();
+      const strip = await page.locator(".live-strip").boundingBox();
+      assert.ok(row.height >= 86 && row.height <= 104 && Math.abs(strip.y - bar.y - bar.height - 8) < 1);
       console.log("Header OK", lang);
     }
+    await page.goto(origin + "/sr/search?q=Beograd#results");
+    await page.locator('.site-header button[aria-haspopup="menu"]').first().click();
+    assert.equal(await page.locator('.site-header a[hreflang="en"]').getAttribute("href"), "/en/search?q=Beograd#results");
+
     const firstPaint = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 1216, height: 700 } });
     await firstPaint.route("**/*", localOnly);
     await firstPaint.goto(origin + "/es");
@@ -196,7 +203,7 @@ async function verifyRenderedHeaders() {
     console.log("Header browser checks passed at twelve widths, eight languages and 125% zoom equivalent, including menus, search and Escape.");
   } finally { await browser.close(); }
 }
-if (process.argv.includes("--browser")) verifyRenderedHeaders().catch(error => {
+verifySharedHeader().then(() => process.argv.includes("--browser") && verifyRenderedHeaders()).catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

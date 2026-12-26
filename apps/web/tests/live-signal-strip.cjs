@@ -12,9 +12,9 @@ const compile = (input) => ts.transpileModule(input, { compilerOptions: {
   jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
 } }).outputText;
 
-// Execute the actual homepage mapping without importing or executing its CMS loaders.
-const pageText = fs.readFileSync(path.join(source, "app/(legacy)/page.tsx"), "utf8");
-const pageAst = ts.createSourceFile("page.tsx", pageText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+// Exercise the shared ticker mapping without executing its CMS loaders.
+const pageText = fs.readFileSync(path.join(source, "lib/header-content.ts"), "utf8");
+const pageAst = ts.createSourceFile("header-content.ts", pageText, ts.ScriptTarget.Latest, true);
 const mappingNode = pageAst.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "buildSignalItems");
 assert(mappingNode, "The existing article-to-strip mapping remains available");
 const mappingModule = { exports: {} };

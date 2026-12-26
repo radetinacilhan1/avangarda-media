@@ -38,7 +38,9 @@ function formatClock(lang: Lang) {
 }
 
 export function HeaderClock({ lang }: { lang: Lang }) {
-  const [time, setTime] = useState(() => formatClock(lang));
+  // Cached HTML may be hours old. Reserve the same five characters on the
+  // server and during hydration, then read Belgrade time on mount.
+  const [time, setTime] = useState("--:--");
   const label =
     lang === "es" ? "Hora actual" :
     lang === "el" ? "Τρέχουσα ώρα" :
@@ -59,7 +61,7 @@ export function HeaderClock({ lang }: { lang: Lang }) {
 
   return (
     <div className="header-clock" aria-label={label} title={label}>
-      <span className="header-clock__value" suppressHydrationWarning>
+      <span className="header-clock__value">
         {time}
       </span>
     </div>

@@ -5,9 +5,9 @@ import { HeaderClock } from "@/components/header-clock";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { MobileHeaderMenu } from "@/components/mobile-header-menu";
 import { MastheadSearch } from "@/components/masthead-search";
-import type { ReactNode } from "react";
+import { LiveSignalStrip } from "@/components/live-signal-strip";
+import { getHeaderContent } from "@/lib/header-content";
 import { SocialLinks } from "@/components/social-links";
-import { SiteHeaderLayout } from "@/components/site-header-layout";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { getAboutNavigationGroup } from "@/lib/about";
 import { getGalleryLabel } from "@/lib/galleries";
@@ -17,7 +17,6 @@ import { getFactCheckCopy } from "@/lib/fact-check-copy";
 import type { Lang } from "@/lib/i18n";
 import { getDictionary, withLang } from "@/lib/i18n";
 import { getStoryMapLabel } from "@/lib/story-map";
-import styles from "./site-header.module.css";
 import mast from "./masthead.module.css";
 
 type SiteHeaderProps = {
@@ -26,7 +25,6 @@ type SiteHeaderProps = {
   activeNav?: HeaderNavKey | null;
   eyebrow?: string;
   searchQuery?: string;
-  editorialQuote?: string;
 };
 
 const mastheadCopy = {
@@ -40,9 +38,16 @@ const mastheadCopy = {
   ar: ["بلغراد", "ادعمنا"],
 } satisfies Record<Lang, [string, string]>;
 
-function MastheadLayout({ children }: { children: ReactNode }) {
-  return <div className={`site-header__inner ${mast.inner}`}>{children}</div>;
-}
+const tickerLabels: Record<Lang, string> = {
+  sr: "Sada urednički signali",
+  en: "Live editorial signals",
+  tr: "Canlı editör sinyalleri",
+  fr: "Signaux éditoriaux en direct",
+  de: "Live-Redaktionssignale",
+  es: "Señales editoriales en vivo",
+  el: "Ζωντανά συντακτικά σήματα",
+  ar: "إشارات تحريرية مباشرة",
+};
 
 // The strip supplies its own quotation mark. Preserve punctuation within the
 // sentence, including any nested quotes and unpaired editorial marks.
@@ -54,10 +59,9 @@ function mastheadQuote(text = "") {
     : value;
 }
 
-export function SiteHeader({ lang, currentPath, activeNav = null, eyebrow, searchQuery = "", editorialQuote }: SiteHeaderProps) {
+export async function SiteHeader({ lang, currentPath, activeNav = null, eyebrow, searchQuery = "" }: SiteHeaderProps) {
   const t = getDictionary(lang);
-  const home = currentPath === "/";
-  const Layout = home ? MastheadLayout : SiteHeaderLayout;
+  const { quote: editorialQuote, ticker } = await getHeaderContent(lang);
   const [city, support] = mastheadCopy[lang];
   const quote = mastheadQuote(editorialQuote);
   const aboutGroup = getAboutNavigationGroup(lang);
@@ -95,72 +99,49 @@ export function SiteHeader({ lang, currentPath, activeNav = null, eyebrow, searc
   ];
 
   return (
-    <header className={`site-header site-header--${lang}${home ? " " + mast.header : ""}`}>
-      <Layout>
-        <BrandLockup href={withLang("/", lang)} eyebrow={eyebrow || t.brandEyebrow} />
-        {!home && <div className="site-header__signal-line" aria-hidden="true" />}
+    <>
+      <header className={`site-header site-header--${lang} ${mast.header}`}>
+        <div className={`site-header__inner ${mast.inner}`}>
+          <BrandLockup href={withLang("/", lang)} eyebrow={eyebrow || t.brandEyebrow} />
 
-        <MobileHeaderMenu
-          lang={lang}
-          items={navItems}
-          currentPath={currentPath}
-          activeLang={lang}
-          activeNav={activeNav}
-          searchPlaceholder={t.searchPlaceholder}
-          searchLabel={t.navSearch}
-          searchQuery={searchQuery}
-          clock={<HeaderClock lang={lang} />}
-          socialLinks={<SocialLinks lang={lang} />}
-          desktopUtility={home ? (
-            <div className={mast.strip}>
-              {quote && <p className={mast.quote}><span aria-hidden="true">“</span><bdi>{quote}</bdi></p>}
-              <div className={mast.time}>{city} <HeaderClock lang={lang} /></div>
-              <LanguageSwitcher currentPath={currentPath} activeLang={lang} masthead />
-              <ThemeSwitcher lang={lang} masthead />
-              <a href={withLang("/podrzi", lang)} className={mast.support}>
-                {support}
-                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 19 19 5M5 5h14v14" />
-                </svg>
-              </a>
-            </div>
-          ) : (
-            <>
-              <HeaderClock lang={lang} />
-              <div className="site-header__language-slot">
+          <MobileHeaderMenu
+            lang={lang}
+            items={navItems}
+            currentPath={currentPath}
+            activeLang={lang}
+            activeNav={activeNav}
+            searchPlaceholder={t.searchPlaceholder}
+            searchLabel={t.navSearch}
+            searchQuery={searchQuery}
+            clock={<HeaderClock lang={lang} />}
+            socialLinks={<SocialLinks lang={lang} />}
+            desktopUtility={
+              <div className={mast.strip}>
+                {quote && <p className={mast.quote}><span aria-hidden="true">“</span><bdi>{quote}</bdi></p>}
+                <div className={mast.time}>{city} <HeaderClock lang={lang} /></div>
                 <LanguageSwitcher currentPath={currentPath} activeLang={lang} />
+                <ThemeSwitcher lang={lang} masthead />
+                <a href={withLang("/podrzi", lang)} className={mast.support}>
+                  {support}
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 19 19 5M5 5h14v14" />
+                  </svg>
+                </a>
               </div>
-              <div className="site-header__theme-slot">
-                <ThemeSwitcher lang={lang} />
-              </div>
-            </>
-          )}
-        />
+            }
+          />
 
-        <div className={`site-header__bottomline ${home ? mast.bottomline : styles.bottomline}`}>
-          <DesktopNavigation items={navItems} activeNav={activeNav} lang={lang} masthead={home} />
-          {home ? (
+          <div className={`site-header__bottomline ${mast.bottomline}`}>
+            <DesktopNavigation items={navItems} activeNav={activeNav} lang={lang} currentPath={currentPath} />
             <MastheadSearch lang={lang} label={t.navSearch} placeholder={t.searchPlaceholder} query={searchQuery} />
-          ) : (
-            <form action="/search" method="get" autoComplete="off" className={`header-search ${styles.search}`}>
-            <input type="hidden" name="lang" value={lang} />
-            <input
-              type="search"
-              name="q"
-              autoComplete="off"
-              spellCheck={false}
-              defaultValue={searchQuery}
-              className="header-search__field"
-              placeholder={t.searchPlaceholder}
-              aria-label={t.searchPlaceholder}
-            />
-            <button className="header-search__button" type="submit">
-              {t.navSearch}
-            </button>
-            </form>
-          )}
+          </div>
         </div>
-      </Layout>
-    </header>
+      </header>
+      {ticker.length > 0 && (
+        <div className={`page-shell ${mast.ticker}`}>
+          <LiveSignalStrip label={t.tickerNow} items={ticker} ariaLabel={tickerLabels[lang]} />
+        </div>
+      )}
+    </>
   );
 }

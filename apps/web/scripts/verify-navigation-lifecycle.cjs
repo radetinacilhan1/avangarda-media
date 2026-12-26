@@ -54,7 +54,6 @@ function mount(component, lang = "sr") {
   }
   function matches(node, selector) {
     if (selector.includes(",")) return selector.split(",").some((part) => matches(node, part.trim()));
-    if (selector === "[data-nav-child]:focus") return node.props["data-nav-child"] !== undefined && node === document.activeElement;
     if (selector === "a[href]") return node.type === "a" && Boolean(node.props.href);
     if (selector === "button:not([disabled])") return node.type === "button" && !node.props.disabled;
     if (selector === "input:not([disabled])") return node.type === "input" && !node.props.disabled && node.props.type !== "hidden";
@@ -169,11 +168,13 @@ const front = () => desktop.findNode((node) => node.props["data-nav-key"] === "n
 const disclosure = () => desktop.findNode((node) => node.props["data-nav-toggle"] !== undefined);
 const parentAnchor = desktop.findNode((node) => node.type === "a" && node.props.href === "/sr/section/front");
 assert.equal(parentAnchor.props.href, desktop.items[0].href, "Parent URL is preserved");
-assert.ok(parentAnchor.props.children.some((child) => child?.type === "svg"), "Original parent chevron remains inside the navigating anchor");
-front().props.onPointerEnter({ pointerType: "mouse" }); desktop.flush();
-assert.equal(disclosure().props["aria-expanded"], true, "Hover opens immediately");
-desktop.click(disclosure()); assert.equal(disclosure().props["aria-expanded"], true, "First click pins the hovered menu open");
-desktop.click(disclosure()); assert.equal(disclosure().props["aria-expanded"], false, "Second pinned click closes");
+assert.equal(front().props["data-current"], true, "The article's section is highlighted");
+assert.equal(parentAnchor.props["aria-current"], undefined, "An article is not the section index");
+assert.equal(parentAnchor.props.children.type, "span", "No second chevron inside the label link");
+assert.equal(disclosure().props.children.type, "svg", "Only the disclosure button contains the chevron");
+assert.equal(disclosure().props["aria-expanded"], false);
+desktop.click(disclosure()); assert.equal(disclosure().props["aria-expanded"], true, "First click opens");
+desktop.click(disclosure()); assert.equal(disclosure().props["aria-expanded"], false, "Second click closes");
 desktop.click(disclosure()); assert.equal(disclosure().props["aria-expanded"], true);
 desktop.dispatch("pointerdown", { target: desktop.background }); assert.equal(disclosure().props["aria-expanded"], false, "Outside pointer closes");
 const frontElement = desktop.findElement((node) => node.props["data-nav-key"] === "news");
@@ -194,16 +195,32 @@ for (const lang of langs) {
   const dictionary = getDictionary(lang);
   const aboutGroup = getAboutNavigationGroup(lang);
   const completeLabels = [dictionary.navNews, dictionary.navAnalysis, dictionary.navInterview, dictionary.navColumn, dictionary.navArchive, aboutGroup.label];
+  localized.props.currentPath = "/section/analysis";
+  localized.props.activeNav = "analysis";
   localized.props.items.forEach((item, index) => { item.label = completeLabels[index]; });
   localized.props.items[5] = { key: "about", ...aboutGroup };
   localized.click(localized.findNode((node) => node.props["data-nav-toggle"] !== undefined));
-  const links = localized.nodes.filter((node) => node.type === "a" && node.props.className?.includes("site-nav__link"));
+  const links = localized.nodes.filter((node) => node.type === "a" && !node.props["data-nav-child"]);
   assert.equal(links.length, 6);
   links.forEach((link, index) => {
-    const label = link.props.children.find((child) => child?.type === "span");
+    const label = link.props.children;
     assert.equal(label.props.children, completeLabels[index], "The complete translated navigation label stays a single text node without forced word/letter fragments");
     assert.equal(link.props.href, localized.props.items[index].href, "Full translated labels keep their original destinations");
+    assert.equal(link.props["aria-current"], index === 1 ? "page" : undefined);
   });
+  localized.props.activeNav = null;
+  for (const [currentPath, expectedSection, currentLinks] of [
+    ["/", "news", []],
+    [`/${lang}/o-nama#ljudi`, "about", [`/${lang}/o-nama`]],
+    ["/archive", "archive", [`/${lang}/archive`]],
+    ["/mapa?location=beograd", "archive", [`/${lang}/mapa`]],
+    ["/search", null, []]
+  ]) {
+    localized.props.currentPath = currentPath;
+    localized.click(localized.findNode((node) => node.props["data-nav-toggle"] !== undefined));
+    assert.deepEqual(localized.nodes.filter(node => node.props["data-current"]).map(node => node.props["data-nav-key"]), expectedSection ? [expectedSection] : []);
+    assert.deepEqual(localized.nodes.filter(node => node.props["aria-current"] === "page").map(node => node.props.href), currentLinks);
+  }
   localized.unmount();
 }
 
@@ -276,4 +293,4 @@ for (const language of langs) {
   assert.equal(link.props.href, `/${language}/search?q=Pobednik#results`, "Actual browser search query and fragment survive pathname-only header props");
 }
 search.unmount();
-console.log("Navigation lifecycle passed: complete real desktop labels and destinations in all eight languages, original parent chevrons/URLs, hover pin/collapse, keyboard and outside close, language URL context preservation, portal scroll/style/inert/focus restoration, modal Tab trapping, keyboard viewport resizing and cleanup.");
+console.log("Navigation lifecycle passed in eight languages. Checked translated desktop links, current sections and pages, disclosure buttons, keyboard controls, outside close, localized URLs, modal focus, scroll restoration, viewport resizing and cleanup.");

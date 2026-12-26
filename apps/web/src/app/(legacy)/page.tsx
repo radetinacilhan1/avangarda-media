@@ -9,7 +9,7 @@ import type { Metadata } from "next";
 import { mostReadQuery, rankMostReadArticles } from "@/lib/most-read";
 
 import { HomeHeroShowcase } from "@/components/home-hero-showcase";
-import { LiveSignalStrip } from "@/components/live-signal-strip";
+import { getHeaderContent } from "@/lib/header-content";
 import { HomepageSidebar } from "@/components/homepage-sidebar";
 import { AirQualityCard } from "@/components/air-quality-card";
 import { DailyQuestionCard } from "@/components/daily-question-card";
@@ -19,12 +19,10 @@ import { SignalBlock } from "@/components/signal-block";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { HomeTopicStrip } from "@/components/topic-strip";
-import { articleDisplayDate, getAuthorLabel, localizeArticle, localizeDailyQuestion, localizeEditorialSignal, localizeHomepageEditorialCard, localizeHomepageSidebarItem, localizeTopic } from "@/lib/content";
-import { compareEditorialArticles, fetchHomepageImpactMetrics, fetchPublishedArticlesWithSource, getEditorialBadges, hasEditorialSignal } from "@/lib/editorial";
+import { articleDisplayDate, getAuthorLabel, localizeArticle, localizeDailyQuestion, localizeHomepageEditorialCard, localizeHomepageSidebarItem, localizeTopic } from "@/lib/content";
+import { compareEditorialArticles, fetchHomepageImpactMetrics, getEditorialBadges, hasEditorialSignal } from "@/lib/editorial";
 import {
-  fallbackArticles,
   fallbackDailyQuestion,
-  fallbackEditorialSignal,
   fallbackHomepageConfig,
   fallbackTopics,
   getFallbackMostReadArticles
@@ -161,40 +159,6 @@ type HomepageConfig = HeadlineConfiguration & {
   editorialCards?: HomepageEditorialCard[];
 };
 
-type EditorialSignalRecord = {
-  label?: string;
-  label_en?: string;
-  label_tr?: string;
-  label_fr?: string;
-  label_de?: string;
-  text?: string;
-  text_en?: string;
-  text_tr?: string;
-  text_fr?: string;
-  text_de?: string;
-  author?: string;
-  author_en?: string;
-  author_tr?: string;
-  author_fr?: string;
-  author_de?: string;
-  type?: "quote" | "statement" | "question" | "manifesto";
-  source?: string;
-  source_en?: string;
-  source_tr?: string;
-  source_fr?: string;
-  source_de?: string;
-  ctaLabel?: string;
-  ctaLabel_en?: string;
-  ctaLabel_tr?: string;
-  ctaLabel_fr?: string;
-  ctaLabel_de?: string;
-  isActive?: boolean;
-  priority?: number;
-  backgroundMode?: "yellow" | "dark" | "outline";
-  updatedNote?: string;
-  linkedArticle?: unknown;
-};
-
 type DailyQuestionRecord = {
   id?: number;
   label?: string;
@@ -259,29 +223,6 @@ async function loadHomepageTopics() {
     }
     if (page.length < limit || topics.size === before) return Array.from(topics.values());
   }
-}
-
-function buildSignalItems(articles: Article[], lang: ReturnType<typeof resolveLang>) {
-  return [...articles]
-    .sort(compareEditorialArticles)
-    .slice(0, 6)
-    .map((article) => {
-      const badges = getEditorialBadges(article, lang);
-      const primaryBadge = badges[0];
-      const fallbackSignal = article.focus?.trim() || article.subtitle?.trim() || article.title;
-      const thumbnail = article.cover?.formats?.thumbnail?.url || article.cover?.formats?.small?.url;
-
-      return {
-        id: article.id,
-        href: withLang(`/a/${article.slug}`, lang),
-        imageUrl: thumbnail ? getStrapiMediaUrl(thumbnail) : undefined,
-        photo: coverPlacement(article),
-        label: primaryBadge?.label || getSectionLabel(article.section ?? "", lang),
-        text: (article.signalText?.trim() || fallbackSignal).trim(),
-        tone: (primaryBadge?.key || null) as "breaking" | "featured" | "trending" | null
-      };
-    })
-    .filter((item) => item.text);
 }
 
 function getDefaultHomepageEditorialCards(lang: ReturnType<typeof resolveLang>): Array<{
@@ -537,9 +478,6 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     lang === "el" ? "el-GR" :
     lang === "ar" ? "ar" :
     "sr-Latn-RS";
-  const fallbackLatestItems = demoContentEnabled
-    ? fallbackArticles.map((item) => localizeArticle(item, lang))
-    : [];
   const fallbackTopicItems = demoContentEnabled
     ? fallbackTopics.map((item) => localizeTopic(item, lang))
     : [];
@@ -547,13 +485,9 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     ? getFallbackMostReadArticles().map((item) => localizeArticle(item, lang))
     : [];
 
-  const [publishedArticlesResult, topicsRes, homepageConfigRes, dailyQuestionRes, editorialSignalRes, topReadRes, impactMetrics, showcaseSections, homepageSignals, featuredDocumentary, authorDirectoryRes, teamMemberRes, galleryPreviews] =
+  const [headerContent, topicsRes, homepageConfigRes, dailyQuestionRes, topReadRes, impactMetrics, showcaseSections, homepageSignals, featuredDocumentary, authorDirectoryRes, teamMemberRes, galleryPreviews] =
     await Promise.all([
-      safelyLoadHomepageModule(
-        "published articles",
-        fetchPublishedArticlesWithSource(lang, 12, "homepage"),
-        { articles: [], source: "fallback" as const }
-      ),
+      getHeaderContent(lang),
       safelyLoadHomepageModule(
         "topics",
         loadHomepageTopics(),
@@ -567,11 +501,6 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
       safelyLoadHomepageModule(
         "daily question",
         strapiGet<{ data: unknown }>("/api/daily-question"),
-        null
-      ),
-      safelyLoadHomepageModule(
-        "editorial signal",
-        strapiGet<{ data: unknown }>("/api/editorial-signal"),
         null
       ),
       safelyLoadHomepageModule(
@@ -620,18 +549,10 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     unwrapStrapiSingle<DailyQuestionRecord>(dailyQuestionRes) ||
     (demoContentEnabled ? (fallbackDailyQuestion as DailyQuestionRecord) : null);
   const localizedDailyQuestion = rawDailyQuestion ? localizeDailyQuestion(rawDailyQuestion, lang) : null;
-  const rawEditorialSignal =
-    unwrapStrapiSingle<EditorialSignalRecord>(editorialSignalRes) ||
-    (demoContentEnabled ? (fallbackEditorialSignal as EditorialSignalRecord) : null);
-  const localizedEditorialSignal = rawEditorialSignal ? localizeEditorialSignal(rawEditorialSignal, lang) : null;
-  const latestItemsSource =
-    publishedArticlesResult.source === "cms"
-      ? (publishedArticlesResult.articles as Article[])
-      : [];
-  const hasCmsLatestItems = latestItemsSource.length > 0;
+  const { rawEditorialSignal, activeEditorialSignal, hasCmsLatestItems } = headerContent;
   const cmsTopicsSource = (topicsRes ?? []).map((topic) => localizeTopic(topic, lang));
   const cmsTopics = cmsTopicsSource.length ? cmsTopicsSource : hasCmsLatestItems ? [] : fallbackTopicItems;
-  const latestItems = latestItemsSource.length ? latestItemsSource : fallbackLatestItems;
+  const latestItems = headerContent.latestItems as Article[];
   const topReadArticlesSource = unwrapStrapiCollection<Article>(topReadRes?.data).map((item) => localizeArticle(item, lang));
   const linkedSignalArticleRecord = rawEditorialSignal?.linkedArticle
     ? unwrapStrapiSingle<Article>(rawEditorialSignal.linkedArticle)
@@ -645,12 +566,6 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
   const linkedDailyQuestionArticle = linkedDailyQuestionArticleRecord
     ? localizeArticle(linkedDailyQuestionArticleRecord, lang)
     : null;
-  const activeEditorialSignal =
-    localizedEditorialSignal &&
-    (localizedEditorialSignal.isActive ?? true) &&
-    localizedEditorialSignal.text?.trim()
-      ? localizedEditorialSignal
-      : null;
   const activeRawEditorialSignal = activeEditorialSignal ? rawEditorialSignal : null;
   const activeDailyQuestion =
     localizedDailyQuestion &&
@@ -704,8 +619,6 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     ), []),
     hasCmsLatestItems && safelyLoadHomepageModule("older bylines", completeAuthorPosts(authorRail, lang), undefined)
   ]);
-  const signalItems = buildSignalItems(latestItems, lang);
-  const finalSignalItems = signalItems.length ? signalItems : hasCmsLatestItems ? [] : buildSignalItems(fallbackLatestItems, lang);
   const mostReadSource = rankMostReadArticles<Article>(topReadArticlesSource.length ? topReadArticlesSource : demoContentEnabled ? fallbackTopReadArticles : []);
   const mostReadItems = mostReadSource.filter(item => item.slug && item.title?.trim()).map(item => ({
     title: item.title, href: withLang(`/a/${item.slug}`, lang)
@@ -958,25 +871,10 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
 
   return (
     <>
-      <SiteHeader lang={lang} currentPath="/" editorialQuote={editorialSignalRes ? activeEditorialSignal?.text?.trim() : undefined} />
+      <SiteHeader lang={lang} currentPath="/" />
 
       <main className="site-main">
         <div className="page-shell">
-          <LiveSignalStrip
-            label={t.tickerNow}
-            items={finalSignalItems}
-            ariaLabel={
-              lang === "en" ? "Live editorial signals" :
-              lang === "tr" ? "Canli editor sinyalleri" :
-              lang === "fr" ? "Signaux editoriaux en direct" :
-              lang === "de" ? "Live-Redaktionssignale" :
-              lang === "es" ? "Senales editoriales en vivo" :
-              lang === "el" ? "Ζωντανά συντακτικά σήματα" :
-              lang === "ar" ? "إشارات تحريرية مباشرة" :
-              "Sada urednički signali"
-            }
-          />
-
           <section className={hasSidebarContent ? "hero-grid" : "hero-grid hero-grid--single"}>
             <div className="hero-grid__main">
             <HomeHeroShowcase
