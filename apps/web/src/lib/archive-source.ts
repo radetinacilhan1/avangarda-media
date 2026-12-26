@@ -7,7 +7,7 @@ import { strapiGet, unwrapStrapiCollection } from "@/lib/strapi";
 type ArchiveResponse = { data?: unknown; meta?: { pagination?: { total?: number } } };
 
 /** The archive has its own projection. Article pages and homepage queries stay unchanged. */
-export function archiveSourceQuery(lang: Lang, start: number, includeContent = false) {
+export function archiveSourceQuery(lang: Lang, start: number, includeContent = false, forSearch = false) {
   const params = new URLSearchParams();
   const fields = ["title", "subtitle", "focus", "slug", "section", "style", "year", "publishedAt", "editorialDate"];
   if (includeContent) fields.push("content");
@@ -15,10 +15,13 @@ export function archiveSourceQuery(lang: Lang, start: number, includeContent = f
   fields.forEach((field, index) => params.set(`fields[${index}]`, field));
   for (const relation of ["authors", "topics", "locations"]) {
     const names = ["name", "slug", ...(lang !== "sr" && relation !== "authors" ? [`name_${lang}`] : [])];
+    if (forSearch && relation === "locations") names.push("country", "region", "latitude", "longitude", "active");
     names.forEach((field, index) => params.set(`populate[${relation}][fields][${index}]`, field));
   }
-  ["url", "formats", "width", "height"].forEach((field, index) => params.set(`populate[cover][fields][${index}]`, field));
-  params.set("populate[coverMeta][fields][0]", "rotation");
+  if (!forSearch) {
+    ["url", "formats", "width", "height"].forEach((field, index) => params.set(`populate[cover][fields][${index}]`, field));
+    params.set("populate[coverMeta][fields][0]", "rotation");
+  }
   params.set("filters[publishedAt][$notNull]", "true");
   params.set("sort[0]", "id:asc");
   // The public controller calls entityService.findMany and ignores REST's
@@ -30,13 +33,13 @@ export function archiveSourceQuery(lang: Lang, start: number, includeContent = f
   return `/api/articles?${params}`;
 }
 
-export async function fetchArchiveArticles(lang: Lang, includeContent = false): Promise<PublishedArticle[]> {
+export async function fetchArchiveArticles(lang: Lang, includeContent = false, forSearch = false): Promise<PublishedArticle[]> {
   const rows: PublishedArticle[] = [];
   const seen = new Set<string>();
   let start = 0;
   let expectedTotal: number | undefined;
   for (;;) {
-    const response = await strapiGet<ArchiveResponse>(archiveSourceQuery(lang, start, includeContent));
+    const response = await strapiGet<ArchiveResponse>(archiveSourceQuery(lang, start, includeContent, forSearch));
     if (!response || !Array.isArray(response.data)) throw new Error("Archive catalogue is temporarily unavailable");
     const batch = unwrapStrapiCollection<PublishedArticle>(response);
     const total = response.meta?.pagination?.total;

@@ -1,7 +1,11 @@
 import { fetchTeamMembers } from "@/lib/about";
-import { getAuthorNames } from "@/lib/content";
+import { getArchiveCopy } from "@/lib/archive-copy";
+import { fetchArchiveArticles } from "@/lib/archive-source";
+import { getAuthorNames, localizeTopic } from "@/lib/content";
 import { fetchDocumentaryArchive, getDocumentaryUiCopy } from "@/lib/documentaries";
-import { fetchPublishedArticles, filterPublishedArticles } from "@/lib/editorial";
+import { filterPublishedArticles, type PublishedArticle } from "@/lib/editorial";
+import { getFactCheckCopy } from "@/lib/fact-check-copy";
+import { fetchFactChecks } from "@/lib/fact-checks";
 import { fetchGalleryArchive, getGalleryHref, getGalleryLabel } from "@/lib/galleries";
 import { fetchHumanRightsCatalog, fetchLegalResources, getHumanRightsCopy } from "@/lib/human-rights";
 import { getInteractiveCopy, getPowerSearchKeywords } from "@/lib/interactive";
@@ -11,7 +15,7 @@ import { getRogoznaCopy, getRogoznaSearchKeywords } from "@/lib/rogozna-interact
 import { getNeutralManCopy, getNeutralManSearchKeywords } from "@/lib/neutral-man-interactive-copy";
 import { SEARCH_QUERY_MAX_LENGTH, sanitizeSectionInput, sanitizeTextInput, sanitizeYearInput } from "@/lib/security";
 import { normalizeSectionSlug } from "@/lib/sections";
-import { normalizeSerbianLatin } from "@/lib/serbian-latin";
+import { unwrapStrapiCollection } from "@/lib/strapi";
 import { buildStoryMapData, getStoryMapLabel, getStoryMapLocationLink } from "@/lib/story-map";
 import { getWaitingRoomCopy, getWaitingRoomSearchKeywords } from "@/lib/waiting-room-interactive";
 
@@ -33,6 +37,7 @@ export type SearchHit = {
 };
 
 type SearchArgs = {
+  page?: number;
   q?: string;
   section?: string;
   year?: string;
@@ -50,6 +55,14 @@ type SearchType =
   | "interactive";
 
 const SEARCH_RESULT_LIMIT = 24;
+
+function resultsPage(hits: SearchHit[], requested: number) {
+  const total = hits.length;
+  const pageCount = Math.max(1, Math.ceil(total / SEARCH_RESULT_LIMIT));
+  const page = Number.isSafeInteger(requested) && requested >= 1 ? Math.min(requested, pageCount) : 1;
+  const start = (page - 1) * SEARCH_RESULT_LIMIT;
+  return { hits: hits.slice(start, start + SEARCH_RESULT_LIMIT), total, page, pageCount };
+}
 
 const searchTypeLabels: Record<Lang, Record<SearchType, string>> = {
   sr: {
@@ -134,20 +147,31 @@ const searchTypeLabels: Record<Lang, Record<SearchType, string>> = {
   },
 };
 
+const serbianLetters: Record<string, string> = {
+  а:"a", б:"b", в:"v", г:"g", д:"d", ђ:"dj", е:"e", ж:"z", з:"z", и:"i", ј:"j", к:"k", л:"l", љ:"lj",
+  м:"m", н:"n", њ:"nj", о:"o", п:"p", р:"r", с:"s", т:"t", ћ:"c", у:"u", ф:"f", х:"h", ц:"c", ч:"c", џ:"dz", ш:"s",
+};
+
 function normalizeSearchText(value: string) {
-  return normalizeSerbianLatin(value)
+  return value
     .toLowerCase()
+    .replace(/[а-яђјљњћџ]/g, letter => serbianLetters[letter] || letter)
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, " ")
+    .replace(/\p{M}|ـ/gu, "")
+    .replace(/đ/g, "dj").replace(/ı/g, "i").replace(/ς/g, "σ").replace(/ß/g, "ss")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+}
+
+function matches(haystack: string, query: string) {
+  return haystack.includes(query) || (query.includes(" ") && query.split(" ").every(word => haystack.includes(word)));
 }
 
 function includesQuery(fields: Array<string | undefined>, normalizedQuery: string) {
   if (!normalizedQuery) return true;
 
   const haystack = normalizeSearchText(fields.filter(Boolean).join(" "));
-  return haystack.includes(normalizedQuery);
+  return matches(haystack, normalizedQuery);
 }
 
 function scoreMatch(fields: Array<string | undefined>, normalizedQuery: string) {
@@ -156,6 +180,7 @@ function scoreMatch(fields: Array<string | undefined>, normalizedQuery: string) 
   if (haystack === normalizedQuery) return 240;
   if (haystack.startsWith(normalizedQuery)) return 180;
   if (haystack.includes(normalizedQuery)) return 120;
+  if (matches(haystack, normalizedQuery)) return 60;
   return 0;
 }
 
@@ -177,7 +202,27 @@ function getSupportSectionKeywords(lang: Lang) {
   };
 }
 
-function buildArticleHits(lang: Lang, articles: Awaited<ReturnType<typeof fetchPublishedArticles>>) {
+type Relation = { name?: string; slug?: string; active?: boolean } & Record<string, unknown>;
+
+function articleAuthors(article: PublishedArticle) {
+  // Public controllers send flat relation objects, older responses use data/attributes.
+  const names = unwrapStrapiCollection<Relation>(article.authors).map(author => author.name);
+  return getAuthorNames(names.length ? names : article.authors);
+}
+
+function articleMatches(article: PublishedArticle, query: string, lang: Lang) {
+  const topics = unwrapStrapiCollection<Relation>(article.topics);
+  const locations = unwrapStrapiCollection<Relation>(article.locations).filter(location => location.active !== false);
+  return includesQuery([
+    article.title, article.subtitle, article.slug, article.focus, article.style, article.section,
+    article.section ? getSectionLabel(article.section, lang) : "", ...articleAuthors(article),
+    ...topics.flatMap(topic => [topic.name, localizeTopic(topic, lang).name]),
+    ...locations.flatMap(location => [location.name, String(location[`name_${lang}`] || "")]),
+    article.content?.replace(/<[^>]+>/g, " "),
+  ], query);
+}
+
+function buildArticleHits(lang: Lang, articles: PublishedArticle[]) {
   return articles.map((article) => ({
     id: `article_${article.id}`,
     type: "article" as const,
@@ -191,7 +236,7 @@ function buildArticleHits(lang: Lang, articles: Awaited<ReturnType<typeof fetchP
     section: article.section,
     publishedAt: article.publishedAt,
     editorialDate: article.editorialDate,
-    authors: getAuthorNames(article.authors),
+    authors: articleAuthors(article),
   }));
 }
 
@@ -400,38 +445,30 @@ function buildSupportSectionHits(lang: Lang, normalizedQuery: string) {
   return hits;
 }
 
-export async function searchContent({ q = "", section = "", year = "", lang }: SearchArgs) {
+export async function searchContent({ q = "", section = "", year = "", lang, page = 1 }: SearchArgs) {
   const query = sanitizeTextInput(q, SEARCH_QUERY_MAX_LENGTH);
   const normalizedQuery = normalizeSearchText(query);
   const normalizedSection = normalizeSectionSlug(sanitizeSectionInput(section));
   const normalizedYear = sanitizeYearInput(year);
-  const directArticles = await fetchPublishedArticles(lang, 120);
-
-  if (!query && !normalizedSection && !normalizedYear) {
-    const hits = buildArticleHits(lang, directArticles).slice(0, SEARCH_RESULT_LIMIT);
-
-    return { hits, total: directArticles.length };
-  }
+  if (query && !normalizedQuery) return resultsPage([], page);
+  const directArticles = await fetchArchiveArticles(lang, Boolean(query), true);
 
   const filtered = filterPublishedArticles(directArticles, {
-    q: query,
     section: normalizedSection,
     year: normalizedYear,
-  });
+  }).filter(article => !query || articleMatches(article, normalizedQuery, lang));
 
   if (!query || normalizedSection || normalizedYear) {
-    return {
-      hits: buildArticleHits(lang, filtered).slice(0, SEARCH_RESULT_LIMIT),
-      total: filtered.length
-    };
+    return resultsPage(buildArticleHits(lang, filtered), page);
   }
 
-  const [teamMembers, rightsCatalog, legalResources, galleries, documentaries] = await Promise.all([
+  const [teamMembers, rightsCatalog, legalResources, galleries, documentaries, { checks }] = await Promise.all([
     fetchTeamMembers(lang),
     fetchHumanRightsCatalog(lang),
     fetchLegalResources(lang),
     fetchGalleryArchive(lang),
     fetchDocumentaryArchive(lang),
+    fetchFactChecks(lang),
   ]);
 
   const storyMap = buildStoryMapData({
@@ -449,12 +486,37 @@ export async function searchContent({ q = "", section = "", year = "", lang }: S
 
   hits.push(...buildSupportSectionHits(lang, normalizedQuery));
 
+  const topics = new Map<string, string>();
+  for (const article of directArticles) {
+    for (const topic of unwrapStrapiCollection<Relation>(article.topics)) {
+      const name = localizeTopic(topic, lang).name;
+      if (topic.slug && name && includesQuery([name, topic.name], normalizedQuery)) topics.set(topic.slug, name);
+    }
+  }
+  const topicLabel = getArchiveCopy(lang).topicFilterLabel;
+  for (const [slug, title] of topics) {
+    hits.push({
+      id: `topic_${slug}`, type: "topic", title, slug, href: withLang(`/topic/${slug}`, lang),
+      typeLabel: topicLabel, score: scoreMatch([title], normalizedQuery) + 17,
+    });
+  }
+  for (const check of checks) {
+    if (!includesQuery([check.title, check.claim, check.claimant, check.summary, check.context], normalizedQuery)) continue;
+    hits.push({
+      id: `check_${check.id}`, type: "factCheck", title: check.title, slug: check.slug,
+      href: withLang(`/provera-cinjenica/${check.slug}`, lang),
+      typeLabel: getFactCheckCopy(lang).title, subtitle: check.summary, publishedAt: check.checkedAt,
+      score: scoreMatch([check.title], normalizedQuery) + scoreMatch([check.claim], normalizedQuery) / 2 + 16,
+    });
+  }
+
   hits.push(
     ...buildArticleHits(lang, filtered)
       .map((hit) => ({
         ...hit,
         score:
           scoreMatch([hit.title], normalizedQuery) +
+          scoreMatch(hit.authors, normalizedQuery) / 2 +
           scoreMatch([hit.subtitle], normalizedQuery) / 2 +
           scoreMatch([hit.content], normalizedQuery) / 4 +
           24,
@@ -537,6 +599,8 @@ export async function searchContent({ q = "", section = "", year = "", lang }: S
             gallery.title,
             gallery.description,
             gallery.locationSummary,
+            gallery.photographerLine,
+            ...gallery.images.flatMap(image => [image.caption, image.alt]),
             gallery.topics.map((topic) => topic.name).join(" "),
           ],
           normalizedQuery
@@ -616,10 +680,6 @@ export async function searchContent({ q = "", section = "", year = "", lang }: S
       }))
   );
 
-  return {
-    hits: hits
-      .sort((left, right) => right.score - left.score || (Date.parse(right.publishedAt || "") || 0) - (Date.parse(left.publishedAt || "") || 0))
-      .slice(0, SEARCH_RESULT_LIMIT),
-    total: hits.length
-  };
+  hits.sort((left, right) => right.score - left.score || (Date.parse(right.publishedAt || "") || 0) - (Date.parse(left.publishedAt || "") || 0));
+  return resultsPage(hits, page);
 }

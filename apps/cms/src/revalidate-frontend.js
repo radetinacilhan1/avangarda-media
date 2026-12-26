@@ -1,6 +1,8 @@
 "use strict";
 
 const REVALIDATION_TIMEOUT_MS = 5000;
+const RETRY_DELAYS_MS = [1500, 6000];
+let warnedMissingConfig = false;
 
 function isViewCountOnlyUpdate(uid, event) {
   const fields = Object.keys(event?.params?.data || {});
@@ -79,9 +81,39 @@ async function captureRevalidationContext(uid, event) {
   try {
     event.state = event.state || {};
     event.state.avangardaRevalidationContext = await getRevalidationContext(uid, event?.params?.where?.id);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown context error";
-    strapi.log.warn(`[revalidate] Could not capture previous ${uid} context: ${message}`);
+  } catch {
+    strapi.log.warn(`[revalidate] Could not capture previous ${uid} context`);
+  }
+}
+
+async function notifyFrontend(uid, endpoint, secret, body, attempt = 0) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REVALIDATION_TIMEOUT_MS);
+  let status;
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "content-type": "application/json", "x-cms-revalidate-secret": secret },
+      body,
+      signal: controller.signal,
+    });
+    if (response.ok) return;
+    status = response.status;
+  } catch {
+    // Never log the URL, headers, response body or raw transport exception.
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const transient = !status || status === 429 || status >= 500;
+  const retry = transient && attempt < RETRY_DELAYS_MS.length;
+  const reason = status ? `HTTP ${status}` : "network error or timeout";
+  strapi.log.warn(`[revalidate] ${uid} ${reason} on attempt ${attempt + 1}${retry ? ", retry scheduled" : ""}`);
+  if (retry) {
+    // Keep retries outside the editor's request and reuse the committed
+    // payload. A deleted article can no longer be fetched by ID.
+    setTimeout(() => notifyFrontend(uid, endpoint, secret, body, attempt + 1), RETRY_DELAYS_MS[attempt]).unref();
   }
 }
 
@@ -90,48 +122,43 @@ async function revalidateFrontend(uid, action, event) {
   // Rankings still refresh through the normal time-based data cache.
   if (action === "afterUpdate" && isViewCountOnlyUpdate(uid, event)) return;
   const { deferRevalidation } = require("./headline-selection");
-  if (deferRevalidation(`${uid}:${event?.result?.id || event?.params?.where?.id || "selection"}`, () => revalidateFrontend(uid, action, event))) return;
+  const id = event?.result?.id || event?.params?.where?.id;
+  const key = action === "afterDeleteMany" ? "bulk-delete" : id || "selection";
+  if (deferRevalidation(`${uid}:${key}`, () => revalidateFrontend(uid, action, event))) return;
   const endpoint = (process.env.FRONTEND_REVALIDATE_URL || process.env.CMS_REVALIDATE_URL || "").trim();
   const secret = (process.env.CMS_REVALIDATE_SECRET || "").trim();
-  if (!endpoint || !secret) return;
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REVALIDATION_TIMEOUT_MS);
-
-  try {
-    const previousContext = event?.state?.avangardaRevalidationContext;
-    const currentContext = await getRevalidationContext(uid, event?.result?.id || event?.params?.where?.id);
-    const resultFallback = {
-      slug: event?.result?.slug,
-      authorSlugs: uniqueSlugs([event?.result?.slug].filter(() => uid === "api::author.author")),
-      profileSlugs: uniqueSlugs([event?.result?.slug].filter(() => uid === "api::team-member.team-member")),
-      published: Boolean(event?.result?.publishedAt),
-    };
-    const context = mergeContexts(previousContext, currentContext, resultFallback);
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-cms-revalidate-secret": secret,
-      },
-      body: JSON.stringify({
-        uid,
-        event: action,
-        changedFields: Object.keys(event?.params?.data || {}),
-        ...context,
-      }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      strapi.log.warn(`[revalidate] Frontend returned HTTP ${response.status} for ${uid}`);
+  if (!endpoint || !secret) {
+    if (!warnedMissingConfig && process.env.NODE_ENV === "production") {
+      warnedMissingConfig = true;
+      strapi.log.warn("[revalidate] Frontend revalidation URL or secret is missing");
     }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown revalidation error";
-    strapi.log.warn(`[revalidate] Could not invalidate ${uid}: ${message}`);
-  } finally {
-    clearTimeout(timeout);
+    return;
   }
+
+  const previousContext = event?.state?.avangardaRevalidationContext;
+  let currentContext;
+  if (action === "afterUpdate" || action === "afterCreate") {
+    try {
+      currentContext = await getRevalidationContext(uid, id);
+    } catch {
+      strapi.log.warn(`[revalidate] Missing current ${uid} context, invalidating known paths and tags`);
+    }
+  }
+  const bulkSlugs = action === "afterDeleteMany" ? uniqueSlugs(event?.slugs || []) : [];
+  const resultFallback = {
+    slug: event?.result?.slug || bulkSlugs[0],
+    authorSlugs: uniqueSlugs([event?.result?.slug].filter(() => uid === "api::author.author")),
+    profileSlugs: uniqueSlugs([event?.result?.slug].filter(() => uid === "api::team-member.team-member")),
+    published: Boolean(event?.result?.publishedAt || bulkSlugs.length),
+  };
+  const context = mergeContexts(previousContext, currentContext, resultFallback);
+  return notifyFrontend(uid, endpoint, secret, JSON.stringify({
+    uid,
+    event: action,
+    changedFields: Object.keys(event?.params?.data || {}),
+    ...context,
+    ...(bulkSlugs.length ? { slugs: bulkSlugs } : {}),
+  }));
 }
 
 module.exports = { captureRevalidationContext, revalidateFrontend };

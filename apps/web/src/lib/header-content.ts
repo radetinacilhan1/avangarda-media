@@ -72,25 +72,32 @@ function unavailable(error: unknown) {
   return null;
 }
 
-// The homepage and the masthead share this render. strapiGet also reuses the
-// same tagged CMS cache across routes, including the language-specific projection.
-export const getHeaderContent = cache(async (lang: Lang) => {
-  const [published, signal] = await Promise.all([
-    fetchPublishedArticlesWithSource(lang, 12, "homepage").catch(unavailable),
-    strapiGet<{ data: unknown }>("/api/editorial-signal").catch(unavailable),
-  ]);
-  const demo = isDemoContentEnabled();
-  const hasCmsLatestItems = published?.source === "cms" && published.articles.length > 0;
-  const latestItems = hasCmsLatestItems ? published.articles
-    : demo ? fallbackArticles.map(item => localizeArticle(item, lang)) : [];
+// Inner pages only need the quotation, never the homepage's article feed.
+export const getHeaderSignal = cache(async (lang: Lang) => {
+  const signal = await strapiGet<{ data: unknown }>("/api/editorial-signal").catch(unavailable);
   const cmsSignal = unwrapStrapiSingle<EditorialSignalRecord>(signal);
-  const rawEditorialSignal = cmsSignal ?? (demo ? fallbackEditorialSignal as EditorialSignalRecord : null);
+  const rawEditorialSignal = cmsSignal ?? (isDemoContentEnabled() ? fallbackEditorialSignal as EditorialSignalRecord : null);
   const localized = rawEditorialSignal ? localizeEditorialSignal(rawEditorialSignal, lang) : null;
   const activeEditorialSignal = localized && localized.isActive !== false && localized.text.trim() ? localized : null;
 
   return {
-    latestItems, hasCmsLatestItems, rawEditorialSignal, activeEditorialSignal,
+    rawEditorialSignal, activeEditorialSignal,
     quote: cmsSignal ? activeEditorialSignal?.text : undefined,
+  };
+});
+
+// The homepage and its ticker share the same render and tagged cache.
+export const getHeaderContent = cache(async (lang: Lang) => {
+  const [published, signal] = await Promise.all([
+    fetchPublishedArticlesWithSource(lang, 12, "homepage").catch(unavailable),
+    getHeaderSignal(lang),
+  ]);
+  const hasCmsLatestItems = published?.source === "cms" && published.articles.length > 0;
+  const latestItems = hasCmsLatestItems ? published.articles
+    : isDemoContentEnabled() ? fallbackArticles.map(item => localizeArticle(item, lang)) : [];
+
+  return {
+    ...signal, latestItems, hasCmsLatestItems,
     ticker: buildSignalItems(latestItems, lang),
   };
 });

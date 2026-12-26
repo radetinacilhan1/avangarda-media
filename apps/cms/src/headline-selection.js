@@ -232,9 +232,15 @@ function installHeadlineSelection(app) {
       if (uid !== ARTICLE_UID) return service.deleteMany.call(this, uid, params);
       return withSelectionTransaction(app, async ({ trx }) => {
         const locked = await lockState(app, trx);
-        const articles = await service.findMany.call(this, uid, { ...params, fields: ["id"], limit: -1 });
+        const articles = await service.findMany.call(this, uid, { ...params, fields: ["id", "slug", "publishedAt"], limit: -1 });
         const result = await service.deleteMany.call(this, uid, params);
         await persistState(app, trx, locked, removeIds(locked.state, articles.map((article) => article.id)));
+        // The database lifecycle receives only a count. Replace its queued
+        // notification with the known public paths, still only after commit.
+        if (articles.length && result?.count !== 0) {
+          const slugs = articles.filter((article) => article.publishedAt).map((article) => article.slug);
+          await require("./revalidate-frontend").revalidateFrontend(uid, "afterDeleteMany", { result, slugs });
+        }
         return result;
       });
     },

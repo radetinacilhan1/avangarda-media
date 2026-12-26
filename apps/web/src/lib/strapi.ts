@@ -145,7 +145,9 @@ export async function isStrapiAvailable() {
 
 function fetchCachedStrapiJson(url: string, cacheIdentity: string, revalidate: number) {
   const resource = (() => {
-    const pathname = cacheIdentity.split("?", 1)[0];
+    // A stable cache key may replace the query (e.g. rolling article counts).
+    // Invalidation still belongs to the actual resource requested from Strapi.
+    const pathname = new URL(url).pathname;
     const match = pathname.match(/^\/api\/([^/?]+)/);
     return match?.[1] || "unknown";
   })();

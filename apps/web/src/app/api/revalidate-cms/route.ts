@@ -10,6 +10,7 @@ type RevalidationPayload = {
   uid?: string;
   event?: string;
   slug?: string;
+  slugs?: unknown;
   authorSlugs?: unknown;
   profileSlugs?: unknown;
   changedFields?: unknown;
@@ -102,6 +103,9 @@ export async function POST(request: Request) {
 
   if (uid === "api::article.article") {
     if (slug) paths.add(`/a/${slug}`);
+    if (payload?.event === "afterDeleteMany") {
+      for (const removed of normalizeSlugList(payload.slugs)) paths.add(`/a/${removed}`);
+    }
     paths.add("/search");
     paths.add("/sitemap.xml");
   }

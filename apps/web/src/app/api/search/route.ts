@@ -31,7 +31,7 @@ export async function GET(req: Request) {
 
   try {
     const { searchContent } = await import("@/lib/search");
-    const result = await searchContent({ q, section, year, lang });
+    const result = await searchContent({ q, section, year, lang, page: Number(searchParams.get("page")) });
     return NextResponse.json(result);
   } catch {
     return NextResponse.json(

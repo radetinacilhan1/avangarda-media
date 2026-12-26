@@ -6,7 +6,7 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { MobileHeaderMenu } from "@/components/mobile-header-menu";
 import { MastheadSearch } from "@/components/masthead-search";
 import { LiveSignalStrip } from "@/components/live-signal-strip";
-import { getHeaderContent } from "@/lib/header-content";
+import { getHeaderContent, getHeaderSignal } from "@/lib/header-content";
 import { SocialLinks } from "@/components/social-links";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { getAboutNavigationGroup } from "@/lib/about";
@@ -27,16 +27,10 @@ type SiteHeaderProps = {
   searchQuery?: string;
 };
 
-const mastheadCopy = {
-  sr: ["Beograd", "Podrži"],
-  en: ["Belgrade", "Support"],
-  tr: ["Belgrad", "Destekle"],
-  fr: ["Belgrade", "Soutenir"],
-  de: ["Belgrad", "Unterstützen"],
-  es: ["Belgrado", "Apoya"],
-  el: ["Βελιγράδι", "Στήριξε"],
-  ar: ["بلغراد", "ادعمنا"],
-} satisfies Record<Lang, [string, string]>;
+const supportLabels: Record<Lang, string> = {
+  sr: "Podrži", en: "Support", tr: "Destekle", fr: "Soutenir",
+  de: "Unterstützen", es: "Apoya", el: "Στήριξε", ar: "ادعمنا",
+};
 
 const tickerLabels: Record<Lang, string> = {
   sr: "Sada urednički signali",
@@ -61,8 +55,10 @@ function mastheadQuote(text = "") {
 
 export async function SiteHeader({ lang, currentPath, activeNav = null, eyebrow, searchQuery = "" }: SiteHeaderProps) {
   const t = getDictionary(lang);
-  const { quote: editorialQuote, ticker } = await getHeaderContent(lang);
-  const [city, support] = mastheadCopy[lang];
+  const { quote: editorialQuote, ticker } = currentPath === "/"
+    ? await getHeaderContent(lang)
+    : { ...await getHeaderSignal(lang), ticker: [] };
+  const support = supportLabels[lang];
   const quote = mastheadQuote(editorialQuote);
   const aboutGroup = getAboutNavigationGroup(lang);
   const galleryLabel = getGalleryLabel(lang);
@@ -118,7 +114,7 @@ export async function SiteHeader({ lang, currentPath, activeNav = null, eyebrow,
             desktopUtility={
               <div className={mast.strip}>
                 {quote && <p className={mast.quote}><span aria-hidden="true">“</span><bdi>{quote}</bdi></p>}
-                <div className={mast.time}>{city} <HeaderClock lang={lang} /></div>
+                <div className={mast.time}><HeaderClock lang={lang} /></div>
                 <LanguageSwitcher currentPath={currentPath} activeLang={lang} />
                 <ThemeSwitcher lang={lang} masthead />
                 <a href={withLang("/podrzi", lang)} className={mast.support}>

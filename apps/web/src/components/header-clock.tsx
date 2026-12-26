@@ -1,69 +1,58 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
 import type { Lang } from "@/lib/i18n";
+import mast from "./masthead.module.css";
 
-const TIME_ZONE = "Europe/Belgrade";
-
-function getLocale(lang: Lang) {
-  switch (lang) {
-    case "es":
-      return "es-ES";
-    case "el":
-      return "el-GR";
-    case "ar":
-      return "ar";
-    case "tr":
-      return "tr-TR";
-    case "fr":
-      return "fr-FR";
-    case "de":
-      return "de-DE";
-    case "en":
-      return "en-GB";
-    case "sr":
-    default:
-      return "sr-RS";
-  }
-}
-
-function formatClock(lang: Lang) {
-  return new Intl.DateTimeFormat(getLocale(lang), {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: TIME_ZONE
-  }).format(new Date());
-}
+const labels: Record<Lang, [string, string, string]> = {
+  sr: ["Lokalno vreme", "Beograd", "Rijad"],
+  en: ["Local time", "Belgrade", "Riyadh"],
+  tr: ["Yerel saat", "Belgrad", "Riyad"],
+  fr: ["Heure locale", "Belgrade", "Riyad"],
+  de: ["Ortszeit", "Belgrad", "Riad"],
+  es: ["Hora local", "Belgrado", "Riad"],
+  el: ["Τοπική ώρα", "Βελιγράδι", "Ριάντ"],
+  ar: ["الوقت المحلي", "بلغراد", "الرياض"],
+};
 
 export function HeaderClock({ lang }: { lang: Lang }) {
-  // Cached HTML may be hours old. Reserve the same five characters on the
-  // server and during hydration, then read Belgrade time on mount.
-  const [time, setTime] = useState("--:--");
-  const label =
-    lang === "es" ? "Hora actual" :
-    lang === "el" ? "Τρέχουσα ώρα" :
-    lang === "ar" ? "الوقت الحالي" :
-    lang === "en" ? "Current time" :
-    lang === "tr" ? "Guncel saat" :
-    lang === "fr" ? "Heure actuelle" :
-    lang === "de" ? "Aktuelle Uhrzeit" :
-    "Trenutno vreme";
+  // Keep the cached server render and the first client render identical.
+  const [{ time, zone }, setClock] = useState({ time: "--:--", zone: "" });
+  const [local, belgrade, riyadh] = labels[lang];
+  const label = zone === "Europe/Belgrade" ? belgrade : zone === "Asia/Riyadh" ? riyadh : local;
 
   useEffect(() => {
-    const updateClock = () => setTime(formatClock(lang));
+    let timer: number;
+    const sync = () => {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
 
-    updateClock();
-    const interval = window.setInterval(updateClock, 15000);
-    return () => window.clearInterval(interval);
+      // A new formatter picks up changes to the device's time zone, even
+      // when the page was left open during travel or restored from history.
+      const formatter = new Intl.DateTimeFormat(lang, {
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      });
+      const now = Date.now();
+      setClock({ time: formatter.format(now), zone: formatter.resolvedOptions().timeZone });
+      timer = window.setTimeout(sync, 60_000 - now % 60_000);
+    };
+
+    sync();
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", sync);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [lang]);
 
   return (
-    <div className="header-clock" aria-label={label} title={label}>
-      <span className="header-clock__value">
-        {time}
-      </span>
+    <div className="header-clock" role="timer" title={zone ? local + " · " + zone : local}>
+      <span className={mast.clockZone}>{label}</span>
+      <span className="header-clock__value" dir="ltr">{time}</span>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 .ticker { display: flow-root; padding-block-start: 10px; }
 .ticker + :global(.site-main) { padding-top: 0; }
 .strip { display: none; }
+.clockZone { margin-inline-end: .45rem; font-size: .76rem; }
 @media (min-width: 769px) {
   .ticker { padding-block-start: .5rem; }
   .header.header {
@@ -92,7 +93,12 @@
     border-inline-end: 1px solid var(--mast-rule);
     padding-inline-end: 1.9rem;
     margin-inline-end: .6rem;
-    gap: .45rem;
+  }
+  .time .clockZone {
+    min-inline-size: 7.5em;
+    text-align: end;
+    color: var(--mast-muted);
+    font-size: inherit;
   }
   .header .strip :global(.header-clock) {
     height: auto;

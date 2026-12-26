@@ -44,7 +44,7 @@ async function verifySharedHeader() {
       unwrapStrapiSingle: result => result.data,
       strapiGet: async endpoint => {
         assert.equal(endpoint, "/api/editorial-signal");
-        return { data: { text: "„Stav“", text_en: "“Editorial”", isActive: calls.at(-1)[0] !== "de" } };
+        return { data: { text: "„Stav“", text_en: "“Editorial”", isActive: calls.at(-1)?.[0] !== "de" } };
       },
     },
     "@/lib/runtime-content": { isDemoContentEnabled: () => false },
@@ -63,6 +63,8 @@ async function verifySharedHeader() {
   const flatten = node => React.isValidElement(node)
     ? [node, ...flatten(node.props.children), ...flatten(node.props.desktopUtility)]
     : Array.isArray(node) ? node.flatMap(flatten) : [];
+  await SiteHeader({ lang: "fr", currentPath: "/section/analysis" });
+  assert.equal(calls.length, 0, "Inner pages must never fetch the homepage ticker");
   for (const lang of ["sr", "en", "de"]) {
     const data = await content.getHeaderContent(lang);
     for (const currentPath of ["/", "/section/analysis", "/a/story", "/galerije", "/pravni-kompas", "/search"]) {
@@ -76,7 +78,7 @@ async function verifySharedHeader() {
       assert.equal(ofType("form").length, 0, "old inline form");
       assert.equal(ofType("bdi")[0]?.props.children, { sr: "Stav", en: "Editorial" }[lang]);
       const strips = ofType("LiveSignalStrip");
-      assert.equal(strips.length, lang === "de" ? 0 : 1);
+      assert.equal(strips.length, currentPath === "/" && lang !== "de" ? 1 : 0);
       if (strips.length) {
         assert.equal(strips[0].props.items, data.ticker);
         assert.equal(data.ticker[0].href, "/" + lang + "/a/story");
@@ -171,7 +173,10 @@ async function verifyRenderedHeaders() {
         assert(await trigger.evaluate(node => node === node.ownerDocument.activeElement), "Escape returns focus");
       }
       const quote = await header.locator("p bdi").allTextContents();
-      const ticker = await page.locator(".live-strip__group").first().textContent();
+      assert.equal(await page.locator(".live-strip").count(), 1);
+      const bar = await header.boundingBox();
+      const strip = await page.locator(".live-strip").boundingBox();
+      assert.ok(Math.abs(strip.y - bar.y - bar.height - 8) < 1);
       await page.goto(origin + "/" + lang + "/section/analysis", { waitUntil: "load", timeout: 90000 });
       await page.waitForFunction(() => {
         const time = document.querySelector(".site-header .header-clock__value")?.textContent;
@@ -181,12 +186,9 @@ async function verifyRenderedHeaders() {
       assert.equal(await header.locator(".site-header__signal-line, .header-search").count(), 0);
       assert.equal(await header.locator("[data-nav-key=analysis][data-current=true] a[aria-current=page]").count(), 1);
       assert.deepEqual(await header.locator("p bdi").allTextContents(), quote);
-      assert.equal(await page.locator(".live-strip").count(), 1);
-      assert.equal(await page.locator(".live-strip__group").first().textContent(), ticker);
-      const bar = await header.boundingBox();
+      assert.equal(await page.locator(".live-strip").count(), 0);
       const row = await header.locator("[data-desktop-nav]").boundingBox();
-      const strip = await page.locator(".live-strip").boundingBox();
-      assert.ok(row.height >= 86 && row.height <= 104 && Math.abs(strip.y - bar.y - bar.height - 8) < 1);
+      assert.ok(row.height >= 86 && row.height <= 104);
       console.log("Header OK", lang);
     }
     await page.goto(origin + "/sr/search?q=Beograd#results");
