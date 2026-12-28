@@ -22,6 +22,6 @@ Ovaj list popunjava Codex u lokalnoj radnoj kopiji po završetku svake faze. Pri
 - Veličine pre i posle u .qa/k-baseline.log i .qa/k-bytes.log. Naslovna 174788 → 161379 B, članak 112136 → 100500 B, Kompas 112319 → 118317 B. Broj CMS zahteva za naslovnu u .qa/k-perf.log ostao je 18.
 - Nacrti članaka i galerija po ID-u vraćaju 404. Urednička napomena ostaje privatna. Potvrđena ispravka prve relacije uredničkog signala. Dokaz .qa/k-reader-cms.log i .qa/k-admin-final.log.
 - Lokalni pregled na portu 3092 koristi snimak javnih podataka na 1374. Telefoni i YouTube simulirani. Nisu provereni stvarni spoljni servisi i CDN. Proveriti grčki opis u coverMeta.caption_ar članka o nadzoru. Bez prave prijave na bilten do podešavanja NEWSLETTER_SUBSCRIBE_URL.
-- Sledeće je korisnikov pregled i eventualne korekcije. Bez objavljivanja dok korisnik ne odobri.
+- Pregled je odobren 28. decembra 2026. Igla sada ima osovinu u centru kruga. Opisi šest kartica imaju izmeren kontrast 8,01 prema 1 u svim temama. Prošlo je pet širina u tri teme i pretraga bez Entera. Slede objava odobrenog koda i javna provera.
 
 U ovu belešku nemoj unositi lozinke, sadržaj tajnih promenljivih, stvarne imejlove čitalaca ili privatne podatke.

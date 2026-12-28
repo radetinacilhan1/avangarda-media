@@ -87,10 +87,12 @@ export default async function LegalCompassPage({
                 {Array.from({length:72},(_,i)=><path key={i} strokeWidth={i%6 ? 1 : 1.7}
                   transform={`rotate(${i*5} 120 120)`} d={i%6 ? "M120 7V14" : "M120 7V22"}/>)}
               </g>
-              <g className={styles.needle}>
-                <path fill="currentColor" d="M137 180 182 64 218 85Z"/>
-                <path fill="#ffd02b" stroke="currentColor" strokeWidth="1.6" d="M182 65 252 -18 216 85Z"/>
-                <circle cx="199" cy="75" r="8.5" stroke="currentColor" strokeWidth="2" fill="#f2efe5"/>
+              <g transform="rotate(31 120 120)">
+                <g className={styles.needle} stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+                  <path fill="currentColor" d="M104 120 120 215 136 120Z"/>
+                  <path fill="#ffd02b" d="M104 120 120 25 136 120Z"/>
+                  <circle cx="120" cy="120" r="8.5" fill="var(--paper)"/>
+                </g>
               </g>
             </svg>
             <nav>
