@@ -13,8 +13,8 @@ export function archiveSourceQuery(lang: Lang, start: number, includeContent = f
   if (includeContent) fields.push("content");
   if (lang !== "sr") for (const field of ["title", "subtitle", "focus", ...(includeContent ? ["content"] : [])]) fields.push(`${field}_${lang}`);
   fields.forEach((field, index) => params.set(`fields[${index}]`, field));
-  for (const relation of ["authors", "topics", "locations"]) {
-    const names = ["name", "slug", ...(lang !== "sr" && relation !== "authors" ? [`name_${lang}`] : [])];
+  for (const relation of ["authors", "topics", "locations", ...(forSearch ? ["tags"] : [])]) {
+    const names = ["name", "slug", ...(lang !== "sr" && !["authors", "tags"].includes(relation) ? [`name_${lang}`] : [])];
     if (forSearch && relation === "locations") names.push("country", "region", "latitude", "longitude", "active");
     names.forEach((field, index) => params.set(`populate[${relation}][fields][${index}]`, field));
   }

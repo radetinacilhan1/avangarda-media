@@ -135,7 +135,7 @@ export async function SiteHeader({ lang, currentPath, activeNav = null, eyebrow,
       </header>
       {ticker.length > 0 && (
         <div className={`page-shell ${mast.ticker}`}>
-          <LiveSignalStrip label={t.tickerNow} items={ticker} ariaLabel={tickerLabels[lang]} />
+          <LiveSignalStrip lang={lang} label={t.tickerNow} items={ticker} ariaLabel={tickerLabels[lang]} />
         </div>
       )}
     </>

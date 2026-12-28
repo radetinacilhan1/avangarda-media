@@ -212,11 +212,13 @@ function articleAuthors(article: PublishedArticle) {
 
 function articleMatches(article: PublishedArticle, query: string, lang: Lang) {
   const topics = unwrapStrapiCollection<Relation>(article.topics);
+  const tags = unwrapStrapiCollection<Relation>(article.tags);
   const locations = unwrapStrapiCollection<Relation>(article.locations).filter(location => location.active !== false);
   return includesQuery([
     article.title, article.subtitle, article.slug, article.focus, article.style, article.section,
     article.section ? getSectionLabel(article.section, lang) : "", ...articleAuthors(article),
     ...topics.flatMap(topic => [topic.name, localizeTopic(topic, lang).name]),
+    ...tags.flatMap(tag => [tag.name, tag.slug]),
     ...locations.flatMap(location => [location.name, String(location[`name_${lang}`] || "")]),
     article.content?.replace(/<[^>]+>/g, " "),
   ], query);

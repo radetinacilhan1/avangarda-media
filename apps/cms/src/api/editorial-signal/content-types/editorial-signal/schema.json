@@ -35,6 +35,14 @@
     "label_ar": {
       "type": "string"
     },
+    "aiData": {
+      "type": "customField",
+      "customField": "global::ai-disclosure"
+    },
+    "emphasis": {
+      "type": "customField",
+      "customField": "global::editorial-emphasis"
+    },
     "text": {
       "type": "text",
       "required": true

@@ -133,6 +133,7 @@ type StrapiImageAsset = {
 };
 
 export type ResolvedImageCredit = {
+  aiData?: unknown;
   componentId?: number | string;
   mediaId?: number | string;
   imageUrl?: string;
@@ -311,6 +312,7 @@ function normalizeImageCreditEntry(record: LocalizedRecord, lang: Lang): Resolve
 
   return {
     componentId: typeof record.id === "string" || typeof record.id === "number" ? record.id : undefined,
+    aiData: record.aiData,
     mediaId: image?.id,
     // matchUrl is a lookup hint and may retain a stale pre-transfer URL.
     // The linked Strapi media asset is the authoritative display image.
@@ -329,8 +331,11 @@ function normalizeImageCreditEntry(record: LocalizedRecord, lang: Lang): Resolve
     sourceName: asText(record.sourceName) || undefined,
     sourceUrl: asText(record.sourceUrl) || undefined,
     year: normalizeYear(record.year) || undefined,
-    license: asText(record.license) || undefined,
-    copyrightNotice: asText(record.copyrightNotice) || undefined,
+    // Import checklist placeholders are not a licence or a holder's credit.
+    // Preserve all actual rights statements and the original CMS record.
+    license: /^Rights status unverified\.?$/i.test(asText(record.license)) ? undefined : asText(record.license) || undefined,
+    copyrightNotice: /^Copyright holder and reproduction rights to be verified\.?$/i.test(asText(record.copyrightNotice))
+      ? undefined : asText(record.copyrightNotice) || undefined,
     layout: normalizeLayout(record.layout),
     insertAfterParagraph: normalizeParagraphIndex(record.insertAfterParagraph),
     showCredit: asBoolean(record.showCredit, true),
@@ -361,7 +366,7 @@ export function resolveCoverImageCredit(value: unknown, lang: Lang) {
   const credit = normalizeImageCreditEntry(record, lang);
   // Rotating (or resetting) a legacy cover creates a component with defaults.
   // It carries the angle only. Keep matching the original credit by media URL.
-  if (record.rotation != null && !credit.mediaId && !credit.imageUrl &&
+  if (record.rotation != null && !credit.mediaId && !credit.imageUrl && !credit.aiData &&
       (!record.creditType || record.creditType === "avangarda") &&
       credit.showCredit && !credit.downloadable && !credit.watermark &&
       !credit.authorName && !credit.sourceName && !credit.sourceUrl &&
@@ -445,11 +450,11 @@ export function formatPhotoDate({ photoDate, year }: Pick<ResolvedImageCredit, "
 }
 
 export function getImageCreditDisplay(credit: ResolvedImageCredit | null | undefined, lang: Lang): ImageCreditDisplay | null {
-  if (credit?.showCredit === false) {
+  if (!credit || credit.showCredit === false) {
     return null;
   }
 
-  const meta = credit || createFallbackImageCredit(lang);
+  const meta = credit;
   const copy = creditCopyByLang[lang];
   const brand = copy.brand;
   const photoDate = formatPhotoDate(meta, lang);
@@ -472,12 +477,13 @@ export function getImageCreditDisplay(credit: ResolvedImageCredit | null | undef
       break;
     case "avangarda":
       prefix = copy.photo;
-      mainText = brand;
+      mainText = meta.authorName && meta.authorName !== brand ? `${meta.authorName} / ${brand}` : brand;
       break;
     case "external":
     case "agency":
       prefix = copy.source;
-      mainText = meta.sourceName || meta.authorName || brand;
+      mainText = Array.from(new Set([meta.authorName, meta.sourceName].filter(Boolean))).join(" / ") || readableSourceLink;
+      if (!mainText && !commonSuffix) return null;
       preLinkText = meta.sourceUrl ? copy.takenFrom : "";
       linkText = meta.sourceUrl ? readableSourceLink : "";
       linkUrl = meta.sourceUrl || "";

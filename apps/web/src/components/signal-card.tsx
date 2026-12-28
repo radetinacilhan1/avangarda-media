@@ -1,4 +1,5 @@
 import type { SignalItem } from "@/lib/signals";
+import { AiDisclosure } from "@/components/editorial-details";
 import type { Lang } from "@/lib/i18n";
 import { withLang } from "@/lib/i18n";
 import { formatDisplayDate } from "@/lib/strapi";
@@ -106,7 +107,7 @@ export function SignalCard({
   const isSelfLinked = currentAnalysisSlug && signal.relatedAnalysis?.slug === currentAnalysisSlug;
   const href = variant !== "article" && !isSelfLinked && signal.href ? withLang(signal.href, lang) : "";
   const hasSourceLink = Boolean(signal.sourceUrl && (variant === "homepage" || variant === "article"));
-  const usesInlineContextLink = variant === "homepage" && Boolean(href);
+  const usesInlineContextLink = Boolean(href) && (variant === "homepage" || !!signal.aiData);
   const className = `panel signal-card ${styles.card} signal-card--${variant}${href || hasSourceLink ? " signal-card--interactive" : ""}`;
   const formattedDate = signal.date ? formatDisplayDate(signal.date, lang) : "";
   const hasExtendedDetails = variant === "article" && Boolean(signal.sourceUrl || signal.methodNote || signal.editorialNote);
@@ -144,6 +145,7 @@ export function SignalCard({
               <span className="signal-card__meta-value" dir="auto">{signal.source}</span>
             </span>
           ) : null}
+          <AiDisclosure value={signal.aiData} lang={lang} />
           {formattedDate ? (
             <span className="signal-card__meta-item">
               <span className="signal-card__meta-label">{labels.date}:</span>

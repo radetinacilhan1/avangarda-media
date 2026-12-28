@@ -5,20 +5,14 @@ module.exports = {
     const data = await strapi.entityService.findMany("api::editorial-signal.editorial-signal", {
       populate: {
         linkedArticle: {
-          populate: ["authors", "cover"]
+          fields: ["slug", "title", "publishedAt"],
+          filters: { publishedAt: { $notNull: true } }
         }
       }
     });
 
     ctx.body = {
-      data: data || {
-        label: "UREDNIČKI SIGNAL",
-        text: "Dobar magazinski sajt mora da ima stav čim se otvori.",
-        author: "Avangarda",
-        type: "statement",
-        backgroundMode: "yellow",
-        isActive: true
-      },
+      data: data ? { ...data, linkedArticle: data.linkedArticle?.publishedAt ? data.linkedArticle : null } : null,
       meta: {}
     };
   }

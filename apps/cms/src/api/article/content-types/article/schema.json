@@ -25,6 +25,10 @@
     "editorialDate": {
       "type": "date"
     },
+    "editorialUpdatedAt": {
+      "type": "datetime",
+      "pluginOptions": { "content-manager": { "visible": false } }
+    },
     "slug": {
       "type": "uid",
       "targetField": "title",
@@ -244,6 +248,10 @@
       "type": "integer",
       "default": 0
     },
+    "hideHomepageVideo": {
+      "type": "boolean",
+      "default": false
+    },
     "audioEmbedUrl": {
       "type": "string"
     },
@@ -254,6 +262,18 @@
       "type": "text",
       "private": true,
       "searchable": false
+    },
+    "initialStyle": {
+      "type": "customField",
+      "customField": "global::initial-style"
+    },
+    "commentsClosed": {
+      "type": "boolean",
+      "default": false
+    },
+    "aiData": {
+      "type": "customField",
+      "customField": "global::ai-disclosure"
     },
     "publicationNote": {
       "type": "component",

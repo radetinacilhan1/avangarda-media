@@ -55,6 +55,8 @@ export type PublishedArticle = {
   publicationNote?: unknown;
   distributionNote?: string;
   videoEmbedUrl?: string;
+  homepageVideo?: Partial<Record<Lang, string | null>>;
+  hideHomepageVideo?: boolean;
   viewCount?: number;
   title_en?: string;
   title_tr?: string;
@@ -81,6 +83,7 @@ export type PublishedArticle = {
   distributionNote_ar?: string;
   authors?: unknown;
   topics?: unknown;
+  tags?: unknown;
   locations?: unknown;
   relatedArticles?: unknown;
   editorialDirection?: unknown;
@@ -172,6 +175,8 @@ function homepageArticleProjection(lang: Lang) {
   return [
     ...fields.map((field, index) => `fields[${index}]=${field}`),
     "populate[authors][fields][0]=name", "populate[authors][fields][1]=slug",
+    "populate[locations][fields][0]=name", "populate[locations][fields][1]=active",
+    ...(lang === "sr" ? [] : [`populate[locations][fields][2]=name_${lang}`]),
     "populate[editorialControl]=*",
     ...homepageCoverFields(lang),
     PUBLICATION_NOTE_POPULATE,

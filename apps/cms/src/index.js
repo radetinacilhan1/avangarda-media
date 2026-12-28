@@ -438,6 +438,7 @@ module.exports = {
   register({ strapi }) { registerAvangardaCustomFields(strapi); installEditorialBodyLimit(strapi); },
 
   async bootstrap({ strapi }) {
+    require("./reader-fields").installReaderValidation(strapi);
     installGalleryValidation(strapi);
     installPhotoValidation(strapi);
     installFactCheckWorkflow(strapi);
@@ -448,6 +449,8 @@ module.exports = {
       await applyAvangardaAdminLayouts(strapi);
       await configureHeadlineAdminLayout(strapi);
       await configurePublicationNote(strapi);
+      await require("./reader-fields").configureReaderFields(strapi);
+      await require("./number-layout").configureNumberLayout(strapi);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       strapi.log.error(`[avangarda-admin-layout-v1] Layout bootstrap failed without stopping Strapi: ${message}`);

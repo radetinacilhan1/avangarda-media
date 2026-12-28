@@ -35,7 +35,7 @@ function normalizeParticleValue(value: unknown) {
 
 function asStringArray(value: unknown) {
   return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
+    ? value.map((item) => typeof item === "string" ? item : "")
     : [];
 }
 
@@ -55,6 +55,7 @@ function buildSnapshot(
   return {
     cityId,
     cityLabel,
+    hourly: data.hourly ?? [],
     aqi,
     status: getAirQualityStatus(aqi),
     pm2_5: data.pm2_5 ?? null,
@@ -77,7 +78,7 @@ function pickFallbackReading(
   for (let index = times.length - 1; index >= 0; index -= 1) {
     const measuredAt = times[index] || null;
 
-    if (currentTime && measuredAt && measuredAt > currentTime) {
+    if (!measuredAt || (currentTime && measuredAt > currentTime)) {
       continue;
     }
 
@@ -109,7 +110,7 @@ export async function GET(req: Request) {
     url.searchParams.set("longitude", String(city.longitude));
     url.searchParams.set("current", "european_aqi,pm2_5,pm10");
     url.searchParams.set("hourly", "european_aqi,pm2_5,pm10");
-    url.searchParams.set("past_hours", "6");
+    url.searchParams.set("past_hours", "23");
     url.searchParams.set("forecast_hours", "1");
     url.searchParams.set("timezone", "auto");
     url.searchParams.set("domains", "cams_europe");
@@ -132,11 +133,18 @@ export async function GET(req: Request) {
     const payload = (await response.json()) as OpenMeteoAirQualityResponse;
     const currentTime = typeof payload.current?.time === "string" ? payload.current.time : null;
     const currentAqi = normalizeAqiValue(payload.current?.european_aqi);
+    // Local timestamps are already in the selected city's zone. Keep array indices aligned.
+    const values = asNumberArray(payload.hourly?.european_aqi);
+    const hourly = asStringArray(payload.hourly?.time).flatMap((time, i) => {
+      const aqi = normalizeAqiValue(values[i]);
+      return time && (!currentTime || time <= currentTime) && aqi !== null ? [{ time, aqi }] : [];
+    }).slice(-24);
 
     if (currentAqi !== null) {
       return NextResponse.json(
         buildSnapshot(city.id, cityLabel, {
           aqi: currentAqi,
+          hourly,
           pm2_5: normalizeParticleValue(payload.current?.pm2_5),
           pm10: normalizeParticleValue(payload.current?.pm10),
           measuredAt: currentTime,
@@ -155,7 +163,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json(
       fallback
-        ? buildSnapshot(city.id, cityLabel, fallback)
+        ? buildSnapshot(city.id, cityLabel, { ...fallback, hourly })
         : buildSnapshot(city.id, cityLabel, { available: false }),
       {
         headers: {

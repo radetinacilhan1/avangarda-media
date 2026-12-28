@@ -1,3 +1,10 @@
+:root {
+  --av-display: "Kolaz Oswald", "Arial Narrow", sans-serif;
+  --av-sans: "Kolaz Inter", "Segoe UI", Arial, sans-serif;
+  --av-serif: "Kolaz Lora", Georgia, serif;
+  --av-mono: "Kolaz Mono", monospace;
+}
+
 @font-face {
   font-family: "Kolaz Inter";
   font-weight: 400;

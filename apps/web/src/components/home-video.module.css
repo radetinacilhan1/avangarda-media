@@ -1,0 +1,20 @@
+.frame { position:absolute; inset:0; pointer-events:none; }
+.frame iframe { display:block; width:100%; height:100%; border:0; background:#090909; }
+.frame[data-home-player="manual"] { pointer-events:auto; z-index:2; }
+.play, .source {
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  background: transparent;
+  padding: 0;
+  font: 700 .875rem/1.35 var(--av-sans, sans-serif);
+  min-height: 42px;
+  border: 0;
+  text-decoration:none;
+  cursor: pointer;
+  text-align:start;
+}
+.play svg { width: 16px; height:16px; fill:none; stroke:var(--hi, #ffd02b); stroke-width:1.6; flex:none; }
+.play:hover, .source:hover { text-decoration:underline; text-underline-offset:4px; }
+.play:focus-visible, .source:focus-visible { outline:2px solid var(--hi, #ffd02b); outline-offset:3px; }

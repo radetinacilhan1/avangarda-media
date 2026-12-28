@@ -1,10 +1,14 @@
 import { withLang, type Lang } from "@/lib/i18n";
+import { AiDisclosure, MarkedText } from "@/components/editorial-details";
+import styles from "./editorial-pages.module.css";
 
 type EditorialSignalType = "quote" | "statement" | "question" | "manifesto";
 type EditorialSignalBackground = "yellow" | "dark" | "outline";
 
 export type EditorialSignalCardData = {
   label: string;
+  aiData?: unknown;
+  emphasis?: unknown;
   text: string;
   author?: string;
   source?: string;
@@ -109,47 +113,25 @@ function getDefaultCta(lang: Lang) {
           : "Pročitaj kontekst";
 }
 
-function getSignalGlyph(type: EditorialSignalType) {
-  if (type === "question") return "?";
-  if (type === "quote") return "“";
-  return "";
-}
-
 export function EditorialSignalCard({ signal, lang }: EditorialSignalCardProps) {
   const label = signal.label?.trim() || getDefaultLabel(signal.type, lang);
-  const ctaLabel = signal.ctaLabel?.trim() || getDefaultCta(lang);
-  const glyph = getSignalGlyph(signal.type);
-  const hasMeta = Boolean(signal.author?.trim() || signal.source?.trim());
-  const meta = [signal.author?.trim(), signal.source?.trim()].filter(Boolean).join(" / ");
   const href = signal.href ? withLang(signal.href, lang) : "";
-  const className = [
-    "editorial-signal-card",
-    `editorial-signal-card--${signal.backgroundMode || "yellow"}`,
-    `editorial-signal-card--${signal.type}`
-  ].join(" ");
-
-  if (href) {
-    return (
-      <a className={className} href={href}>
-        <div className="editorial-signal-card__heading">
-          <span className="eyebrow">{label}</span>
-          {glyph ? <span className="editorial-signal-card__glyph" aria-hidden="true">{glyph}</span> : null}
-        </div>
-        <p className="editorial-signal-card__text">{signal.text}</p>
-        {hasMeta ? <p className="editorial-signal-card__meta">{meta}</p> : null}
-        <span className="editorial-signal-card__cta">{ctaLabel}</span>
-      </a>
-    );
-  }
-
+  const source = signal.source?.trim();
+  const quoted = signal.type === "quote" && !/^[„“«"»]/u.test(signal.text.trim());
+  const quotes = lang==="sr" || lang==="de" ? ["„","“"] : ["fr","es","ar","el"].includes(lang) ? ["«","»"] : ["“","”"];
   return (
-    <div className={className}>
-      <div className="editorial-signal-card__heading">
-        <span className="eyebrow">{label}</span>
-        {glyph ? <span className="editorial-signal-card__glyph" aria-hidden="true">{glyph}</span> : null}
-      </div>
-      <p className="editorial-signal-card__text">{signal.text}</p>
-      {hasMeta ? <p className="editorial-signal-card__meta">{meta}</p> : null}
-    </div>
+    <section className={styles.statement} data-kind={signal.type}>
+      <header>
+        <span>{label}</span>
+        {signal.author && <bdi>{signal.author}</bdi>}
+        {source && source !== signal.author && (/^https?:\/\//i.test(source)
+          ? <a href={source} target="_blank" rel="noopener noreferrer">{source}</a> : <bdi>{source}</bdi>)}
+        <AiDisclosure value={signal.aiData} lang={lang} />
+      </header>
+      <blockquote>
+        {quoted && quotes[0]}<MarkedText text={signal.text} lang={lang} marks={signal.emphasis} />{quoted && quotes[1]}
+      </blockquote>
+      {href && <a href={href}>{signal.ctaLabel?.trim() || getDefaultCta(lang)} <span aria-hidden="true">{lang==="ar"?"↖":"↗"}</span></a>}
+    </section>
   );
 }

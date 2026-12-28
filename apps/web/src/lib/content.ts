@@ -414,7 +414,7 @@ export function localizeDailyQuestion<T extends LocalizedRecord>(question: T, la
 }
 
 export function getAuthorNames(authors: unknown) {
-  if (Array.isArray(authors)) {
+  if (Array.isArray(authors) && authors.every(author => typeof author === "string")) {
     return authors
       .filter((author): author is string => typeof author === "string" && author.trim().length > 0)
       .map((author) => normalizeSerbianLatin(author));

@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/i18n";
+import { aiDisclosure } from "@/lib/ai-disclosure";
 import { withLangPrefix } from "@/lib/i18n";
 import {
   buildImageCreditHtml,
@@ -25,6 +26,9 @@ const markdown = new MarkdownIt({
 const ALLOWED_RICH_TEXT_TAGS = [
   "p", "br", "h2", "h3", "h4", "strong", "b", "em", "i", "u", "s", "del",
   "ul", "ol", "li", "blockquote", "a", "img", "figure", "figcaption", "pre", "code", "hr",
+  "mark", "cite", "sup", "sub", "q", "abbr", "h1", "h5", "h6",
+  "table", "thead", "tbody", "tfoot", "caption", "tr", "th", "td",
+  "audio", "source", "dl", "dt", "dd",
 ];
 
 const VIDEO_DIRECTIVE_PATTERN = /^@\[video\]\((\S+?)(?:\s+"([^"]*)")?\)$/i;
@@ -186,7 +190,7 @@ function localizeInternalHref(href: string, lang: Lang) {
 }
 
 function sanitizeAnchorTag(tag: string, lang: Lang) {
-  const href = getTagAttribute(tag, "href");
+  const href = getTagAttribute(tag, "href").replace(/&amp;/g, "&");
   const rel = getTagAttribute(tag, "rel");
 
   let nextTag = tag;
@@ -227,6 +231,10 @@ function sanitizeRichTextHtml(html: string) {
     allowedTags: ALLOWED_RICH_TEXT_TAGS,
     allowedAttributes: {
       a: ["href", "title", "target", "rel"],
+      h1: ["id"], h2: ["id"], h3: ["id"], h4: ["id"], h5: ["id"], h6: ["id"],
+      th: ["scope", "colspan", "rowspan"], td: ["colspan", "rowspan"],
+      audio: ["src", "controls", "preload"], source: ["src", "type"],
+      mark: [{name: "data-tone", values: ["line", "yellow", "both"]}],
       img: ["src", "srcset", "sizes", "alt", "title", "width", "height", "loading", "decoding"],
       figure: ["class"],
       figcaption: ["class"],
@@ -302,6 +310,13 @@ type RichTextOptions = {
   bodyImages: ReturnType<typeof normalizeImageCredits>;
 };
 
+function photoDisclosure(image: ResolvedImageCredit, lang: Lang) {
+  const data = aiDisclosure(image.aiData, lang);
+  if (!data) return "";
+  const note = data.note ? `<div dir="auto" lang="${data.noteLang}">${escapeHtml(data.note)}</div>` : "";
+  return `<details class="reader-ai"><summary>${data.title}</summary><div>${data.purposes}</div>${note}</details>`;
+}
+
 function injectFigureMeta(figureHtml: string, options: RichTextOptions) {
   const imageMatch = figureHtml.match(/<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/i);
   if (!imageMatch) return figureHtml;
@@ -317,7 +332,7 @@ function injectFigureMeta(figureHtml: string, options: RichTextOptions) {
         lang: options.lang,
       });
 
-  return figureHtml.replace(/<\/figure>\s*$/i, `${metaHtml}</figure>`);
+  return figureHtml.replace(/<\/figure>\s*$/i, () => `${metaHtml}${photoDisclosure(credit, options.lang)}</figure>`);
 }
 
 function wrapStandaloneImage(paragraphHtml: string, options: RichTextOptions) {
@@ -332,7 +347,7 @@ function wrapStandaloneImage(paragraphHtml: string, options: RichTextOptions) {
     lang: options.lang,
   });
 
-  return `<figure class="article-media-block article-media-block--richtext">${paragraphHtml}${metaHtml}</figure>`;
+  return `<figure class="article-media-block article-media-block--richtext">${paragraphHtml}${metaHtml}${photoDisclosure(credit, options.lang)}</figure>`;
 }
 
 function buildInlineImageFigureHtml(image: ResolvedImageCredit, options: RichTextOptions) {
@@ -370,7 +385,7 @@ function buildInlineImageFigureHtml(image: ResolvedImageCredit, options: RichTex
   });
 
   const photo = orientImageTag(`<img ${attrs.join(" ")} />`, image);
-  return `<figure class="article-media-block article-media-block--${image.layout}">${photo}${metaHtml}</figure>`;
+  return `<figure class="article-media-block article-media-block--${image.layout}">${photo}${metaHtml}${photoDisclosure(image, options.lang)}</figure>`;
 }
 
 function injectInlineImageBlocks(html: string, options: RichTextOptions) {
@@ -433,6 +448,31 @@ function enrichRichTextHtml(html: string, options: RichTextOptions) {
   return injectInlineImageBlocks(transformedHtml, options);
 }
 
+// Apply typographic styling to the paragraph, never split or rewrite a
+// grapheme, inline link, quote or the original clipboard/accessible text.
+function withInitials(html: string, mode?: string) {
+  if (!mode || mode === "off") return html;
+  let pending = true;
+  let depth = 0;
+  return html.replace(/<\/?(?:figure|blockquote|pre|ul|ol|li|table|dl|cite)\b[^>]*>|<h[1-6]\b[^>]*>|<p>[\s\S]*?<\/p>/gi, (tag) => {
+    if (/^<p>/i.test(tag)) {
+      if (!pending || depth || /^<p>\s*<(?:cite|code|img|audio|video|iframe)\b/i.test(tag)) return tag;
+      const text = tag.replace(/<[^>]+>|&(?:nbsp|quot|laquo|raquo|ldquo|rdquo|#\d+);/gi, "");
+      const first = text.match(/[\p{L}\p{N}]/u)?.[0];
+      if (!first || /^AVANGARDAVIDEO\d+TOKEN$/.test(text.trim())) return tag;
+      pending = false;
+      if (/\p{Script=Arabic}|\p{Script=Syriac}/u.test(first)) return tag;
+      return tag.replace(/^<p>/i, '<p class="reader-initial">');
+    }
+    if (/^<h/i.test(tag)) {
+      if (!depth && mode === "sections") pending = true;
+    } else {
+      depth = Math.max(0,depth + (tag.startsWith("</") ? -1 : 1));
+    }
+    return tag;
+  });
+}
+
 export function getRichTextHtml(
   value?: string | null,
   options: {
@@ -440,6 +480,7 @@ export function getRichTextHtml(
     articleTitle?: string;
     imageCredits?: unknown;
     bodyImages?: unknown;
+    initialStyle?: "first" | "sections" | "off";
   } = {}
 ) {
   const lang = options.lang || "sr";
@@ -455,5 +496,5 @@ export function getRichTextHtml(
     imageCredits: normalizeImageCredits(options.imageCredits, lang),
     bodyImages: inlineImages,
   });
-  return injectVideoDirectives(enrichedHtml, videos);
+  return withInitials(injectVideoDirectives(enrichedHtml, videos), options.initialStyle);
 }

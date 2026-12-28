@@ -1,6 +1,7 @@
 import { localizeArticle, localizeTopic } from "@/lib/content";
 import { fallbackArticles, fallbackSignals, type FallbackArticle, type FallbackSignal } from "@/lib/fallback-content";
 import type { Lang } from "@/lib/i18n";
+import type { NumberDisplay } from "@/lib/homepage-figures";
 import { normalizeSectionSlug } from "@/lib/sections";
 import { normalizeSerbianLatin } from "@/lib/serbian-latin";
 import { isDemoContentEnabled } from "@/lib/runtime-content";
@@ -39,6 +40,7 @@ type SignalTopicRecord = {
 };
 
 type CmsSignalRecord = Record<string, unknown> & {
+  numberDisplay?: Partial<Record<Lang, NumberDisplay>>;
   id?: number;
   title?: string;
   title_en?: string;
@@ -122,6 +124,8 @@ type ExternalSignalRecord = {
 
 export type SignalItem = {
   id: string;
+  numberDisplay?: NumberDisplay;
+  aiData?: unknown;
   value: string;
   title: string;
   description: string;
@@ -383,6 +387,7 @@ function buildSignalHref(relatedAnalysis?: SignalItem["relatedAnalysis"], relate
 
 function buildSignalKey(item: Pick<SignalItem, "id" | "externalSourceKey" | "title" | "value" | "relatedAnalysis">) {
   if (item.externalSourceKey?.trim()) return `external:${item.externalSourceKey.trim()}`;
+  if (item.id.startsWith("cms-")) return item.id;
   if (item.relatedAnalysis?.slug) return `analysis:${item.relatedAnalysis.slug}`;
   return `${item.id}:${item.value}:${item.title}`;
 }
@@ -461,6 +466,8 @@ function localizeCmsSignal(record: CmsSignalRecord, lang: Lang): SignalItem | nu
 
   return {
     id: `cms-${record.id || `${value}-${title}`}`,
+    numberDisplay: record.numberDisplay?.[lang],
+    aiData: record.aiData,
     value,
     title,
     description,

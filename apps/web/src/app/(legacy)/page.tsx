@@ -1,7 +1,7 @@
 import { HomepageMetrics } from "@/components/homepage-metrics";
 import { articleReadingTime } from "@/lib/article-metadata";
 import { buildAuthors, completeAuthorPosts, coverText, currentStories, railDate } from "@/lib/homepage-rail";
-import { EditorialPhoto } from "@/components/editorial-photo";
+import { HomeFirstLine } from "@/components/home-first-line";
 import { coverPlacement } from "@/lib/photo-orientation";
 import { localizeArticleStyle } from "@/lib/article-style";
 import { selectedHeadlineArticles, type HeadlineConfiguration } from "@/lib/headline-selection";
@@ -15,6 +15,8 @@ import { AirQualityCard } from "@/components/air-quality-card";
 import { DailyQuestionCard } from "@/components/daily-question-card";
 import { DocumentaryFeatureCard } from "@/components/documentary-feature-card";
 import { EditorialSignalCard, type EditorialSignalCardData } from "@/components/editorial-signal-card";
+import { EditorialDirections } from "@/components/editorial-directions";
+import editorial from "@/components/editorial-pages.module.css";
 import { SignalBlock } from "@/components/signal-block";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
@@ -35,9 +37,8 @@ import { storyNote } from "@/components/story-note";
 import { fetchShowcaseSections } from "@/lib/showcase-sections";
 import { fetchHomepageSignals } from "@/lib/signals";
 import { fetchHomepageGalleryPreviews } from "@/lib/galleries";
-import layoutStyles from "./homepage-layout.module.css";
 import { formatDisplayDate, getStrapiMediaUrl, strapiGet, unwrapStrapiCollection, unwrapStrapiSingle } from "@/lib/strapi";
-import { getYouTubeEmbedUrl } from "@/lib/video";
+import { getYouTubeThumbnailUrl, homepageVideoUrl } from "@/lib/video";
 
 export const maxDuration = 60;
 
@@ -69,6 +70,9 @@ type Article = {
   signalText_de?: string;
   editorialControl?: unknown;
   videoEmbedUrl?: string;
+  homepageVideo?: Partial<Record<Lang, string | null>>;
+  hideHomepageVideo?: boolean;
+  locations?: unknown;
   authors?: unknown;
   topics?: unknown;
   coverMeta?: unknown;
@@ -566,7 +570,6 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
   const linkedDailyQuestionArticle = linkedDailyQuestionArticleRecord
     ? localizeArticle(linkedDailyQuestionArticleRecord, lang)
     : null;
-  const activeRawEditorialSignal = activeEditorialSignal ? rawEditorialSignal : null;
   const activeDailyQuestion =
     localizedDailyQuestion &&
     (localizedDailyQuestion.isActive ?? true) &&
@@ -578,28 +581,42 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
       ? [...latestItems].sort(compareEditorialArticles)
       : latestItems);
   const hero = heroSourceItems[0] || null;
+  function frontStory(item: Article, compact = false) {
+    const videoUrl = homepageVideoUrl(item, lang);
+    const formats = item.cover?.formats;
+    const cover = (compact ? formats?.medium?.url || formats?.small?.url : formats?.large?.url)
+      || formats?.medium?.url || item.cover?.url;
+    return {
+      id: item.id,
+      href: withLang(`/a/${item.slug}`, lang),
+      title: item.title,
+      sectionLabel: getSectionLabel(item.section ?? "", lang),
+      dateLabel: formatDisplayDate(articleDisplayDate(item), lang),
+      dateTime: articleDisplayDate(item),
+      imageUrl: cover ? getStrapiMediaUrl(cover) : getYouTubeThumbnailUrl(videoUrl) || "",
+      alt: cover ? coverText(item, lang).alt : item.title,
+      photo: cover ? coverPlacement(item) : undefined,
+      videoUrl,
+      badges: getEditorialBadges(item, lang),
+    };
+  }
   const heroSlides = heroSourceItems.slice(0, 5).map((item) => ({
+    ...frontStory(item),
     note: storyNote(item, lang),
-    id: item.id,
-    href: withLang(`/a/${item.slug}`, lang),
-    title: item.title,
     subtitle: item.subtitle,
-    sectionLabel: getSectionLabel(item.section ?? "", lang),
-    dateLabel: formatDisplayDate(articleDisplayDate(item), lang),
-    dateTime: articleDisplayDate(item),
     styleLabel: localizeArticleStyle(item.style, lang) || t.heroStyleValue,
     focusLabel: item.focus || getSectionLabel(item.section ?? "", lang),
-    imageUrl: item.cover?.url
-      ? getStrapiMediaUrl(item.cover.formats?.large?.url || item.cover.formats?.medium?.url || item.cover.url)
-      : "",
-    photo: coverPlacement(item),
-    videoUrl: getYouTubeEmbedUrl(item.videoEmbedUrl, "hero"),
-    badges: getEditorialBadges(item, lang)
   }));
-  const latestStories = latestItems.slice(0, 3);
-  const latestLead = latestStories[0] || null;
-  const latestLeadBadges = latestLead ? getEditorialBadges(latestLead, lang) : [];
-  const latestSideStories = latestStories.slice(1, 3);
+  const latestStories = latestItems.slice(0, 3).map((item, index) => {
+    const location = unwrapStrapiCollection<Record<string, unknown>>(item.locations)
+      .find(place => place.active !== false && typeof place.name === "string" && place.name.trim());
+    const translated = location?.[`name_${lang}`];
+    return {
+      ...frontStory(item, index > 0),
+      author: getAuthorLabel(item.authors),
+      place: typeof translated === "string" && translated.trim() ? translated : String(location?.name || ""),
+    };
+  });
   const magazineStories = latestItems.filter(item => item.title && item.slug && item.cover?.url).slice(0, 3).map(item => ({
     id: item.id,
     title: item.title,
@@ -690,15 +707,6 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     lang === "el" ? "ΣΥΝΤΑΚΤΙΚΟ ΣΗΜΑ" :
     lang === "ar" ? "إشارة تحريرية" :
     "UREDNIČKI SIGNAL";
-  const defaultSignalText =
-    lang === "en" ? "A strong magazine site needs a point of view the moment it opens." :
-    lang === "tr" ? "Iyi bir dergi sitesi daha acildigi anda kendi tavrini gostermelidir." :
-    lang === "fr" ? "Un bon magazine numerique doit montrer sa position des l'ouverture." :
-    lang === "de" ? "Ein gutes Magazin muss vom ersten Moment an eine klare Haltung zeigen." :
-    lang === "es" ? "Un buen sitio de revista necesita una postura clara desde el primer momento." :
-    lang === "el" ? "Ένα δυνατό περιοδικό site χρειάζεται ξεκάθαρη στάση από την πρώτη στιγμή." :
-    lang === "ar" ? "يحتاج موقع المجلة القوي إلى موقف واضح منذ اللحظة الأولى." :
-    "Dobar magazinski sajt mora da ima stav čim se otvori.";
   const defaultDailyQuestionLabel =
     lang === "en" ? "QUESTION OF THE DAY" :
     lang === "tr" ? "GUNUN SORUSU" :
@@ -744,42 +752,19 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
     lang === "el" ? "Διάβασε το πλαίσιο" :
     lang === "ar" ? "اقرأ السياق" :
     "Pročitaj kontekst";
-  const editorialSignal: EditorialSignalCardData = activeEditorialSignal && activeRawEditorialSignal
-    ? {
-        label: activeRawEditorialSignal.label?.trim() || "UREDNIČKI SIGNAL",
-        text: activeRawEditorialSignal.text?.trim() || defaultSignalText,
-        author: activeRawEditorialSignal.author?.trim() || "",
-        source: activeRawEditorialSignal.source?.trim() || "",
-        type: activeRawEditorialSignal.type || "statement",
-        ctaLabel: activeRawEditorialSignal.ctaLabel?.trim() || defaultSignalCta,
-        backgroundMode: activeRawEditorialSignal.backgroundMode || "yellow",
-        href: linkedSignalArticle?.slug ? `/a/${linkedSignalArticle.slug}` : ""
-      }
-    : {
-        label: defaultSignalLabel,
-        text: defaultSignalText,
-        author: "Avangarda",
-        type: "statement",
-        backgroundMode: "yellow"
-      };
-  const finalEditorialSignal: EditorialSignalCardData = activeEditorialSignal
+  const finalEditorialSignal: EditorialSignalCardData | null = activeEditorialSignal
     ? {
         label: activeEditorialSignal.label?.trim() || defaultSignalLabel,
-        text: activeEditorialSignal.text.trim(),
-        author: activeEditorialSignal.author?.trim() || "",
-        source: activeEditorialSignal.source?.trim() || "",
+        text: activeEditorialSignal.text,
+        author: activeEditorialSignal.author?.trim(),
+        source: activeEditorialSignal.source?.trim(),
         type: activeEditorialSignal.type || "statement",
         ctaLabel: activeEditorialSignal.ctaLabel?.trim() || defaultSignalCta,
         backgroundMode: activeEditorialSignal.backgroundMode || "yellow",
-        href: linkedSignalArticle?.slug ? `/a/${linkedSignalArticle.slug}` : ""
-      }
-    : {
-        label: defaultSignalLabel,
-        text: defaultSignalText,
-        author: "Avangarda",
-        type: "statement",
-        backgroundMode: "yellow"
-      };
+        href: linkedSignalArticle?.slug ? `/a/${linkedSignalArticle.slug}` : "",
+        emphasis: rawEditorialSignal?.emphasis,
+        aiData: rawEditorialSignal?.aiData,
+      } : null;
   const finalDailyQuestion = activeDailyQuestion
     ? {
         id: activeDailyQuestion.id,
@@ -982,195 +967,36 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
             ) : null}
           </section>
 
-          <section className="section-block">
-            <div className="section-header">
-              <div>
-                <span className="eyebrow">{t.latestEyebrow}</span>
-                <h2 className="section-title">{t.latestTitle}</h2>
-              </div>
+          {latestStories.length ? (
+            <HomeFirstLine
+              lang={lang}
+              heading={t.latestTitle}
+              eyebrow={t.latestEyebrow}
+              archiveHref={withLang("/archive", lang)}
+              read={t.heroPrimary}
+              stories={latestStories}
+            />
+          ) : (
+            <div className="panel empty-state">
+              <h3>{unavailableCopy.title}</h3>
+              <p>{unavailableCopy.body}</p>
             </div>
+          )}
 
-            {latestLead ? (
-              <div className={`editorial-spotlight editorial-spotlight--stacked ${layoutStyles.spotlight}`}>
-                <div className="editorial-spotlight__lead-stack">
-                  <a href={withLang(`/a/${latestLead.slug}`, lang)} className="panel article-lead editorial-spotlight__lead">
-                    <div className="article-lead__image-wrap">
-                      {latestLead.videoEmbedUrl ? (
-                        <div className="article-lead__video-wrap">
-                          <iframe
-                            className="article-lead__video"
-                            src={getYouTubeEmbedUrl(latestLead.videoEmbedUrl, "hero") || ""}
-                            title={latestLead.title}
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                          />
-                        </div>
-                      ) : latestLead.cover?.url ? (
-                        <EditorialPhoto
-                          photo={coverPlacement(latestLead)}
-                          className="article-lead__image"
-                          src={getStrapiMediaUrl(latestLead.cover.formats?.medium?.url || latestLead.cover.formats?.small?.url || latestLead.cover.url)}
-                          alt={latestLead.title}
-                        />
-                      ) : null}
-
-                      <div className="article-lead__content">
-                        {latestLeadBadges.length ? (
-                          <div className="story-status-badges article-lead__status">
-                            {latestLeadBadges.map((badge) => (
-                              <span
-                                key={`${latestLead.id}-${badge.key}`}
-                                className={`story-status-badge story-status-badge--${badge.key}`}
-                              >
-                                {badge.label}
-                              </span>
-                            ))}
-                          </div>
-                        ) : null}
-                        <div className="article-lead__meta">
-                          <span>{getSectionLabel(latestLead.section, lang)}</span>
-                          <span>{formatDisplayDate(articleDisplayDate(latestLead), lang)}</span>
-                          {getAuthorLabel(latestLead.authors) ? <span>{getAuthorLabel(latestLead.authors)}</span> : null}
-                        </div>
-                        <h3 className="article-lead__title">{latestLead.title}</h3>
-                        {latestLead.subtitle ? <p className="article-lead__subtitle">{latestLead.subtitle}</p> : null}
-                      </div>
-                    </div>
-                  </a>
-
-                  {latestSideStories.length ? (
-                    <div className="editorial-spotlight__subgrid">
-                      {latestSideStories.map((article) => (
-                        <a
-                          key={article.id}
-                          href={withLang(`/a/${article.slug}`, lang)}
-                          className={article.videoEmbedUrl || article.cover?.url ? "panel article-card article-card--media editorial-spotlight__card" : "panel article-card editorial-spotlight__card"}
-                        >
-                          {article.videoEmbedUrl ? (
-                            <div className="article-card__media">
-                              <iframe
-                                className="article-card__video"
-                                src={getYouTubeEmbedUrl(article.videoEmbedUrl, "hero") || ""}
-                                title={article.title}
-                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                allowFullScreen
-                              />
-                            </div>
-                          ) : article.cover?.url ? (
-                            <div className="article-card__media">
-                              <EditorialPhoto
-                                photo={coverPlacement(article)}
-                                className="article-card__media-image"
-                                src={getStrapiMediaUrl(article.cover.formats?.small?.url || article.cover.formats?.medium?.url || article.cover.url)}
-                                alt={article.title}
-                              />
-                            </div>
-                          ) : null}
-
-                          <div>
-                            {getEditorialBadges(article, lang).length ? (
-                              <div className="story-status-badges article-card__status">
-                                {getEditorialBadges(article, lang).map((badge) => (
-                                  <span
-                                    key={`${article.id}-${badge.key}`}
-                                    className={`story-status-badge story-status-badge--${badge.key}`}
-                                  >
-                                    {badge.label}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : null}
-                            <div className="article-card__meta">
-                              <span>{getSectionLabel(article.section, lang)}</span>
-                              <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span>
-                              {getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}
-                            </div>
-                            <h3 className="article-card__title">{article.title}</h3>
-                            {article.subtitle ? <p className="article-card__subtitle">{article.subtitle}</p> : null}
-                          </div>
-                          <span className="button-secondary">{t.readStory}</span>
-                        </a>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            ) : (
-              <div className="panel empty-state">
-                <h3>{unavailableCopy.title}</h3>
-                <p>{unavailableCopy.body}</p>
-              </div>
-            )}
+          <AirQualityCard lang={lang} variant="feature" />
+          <section className={editorial.notes}>
+            {homepageEditorialCards.map((card, index) => (
+              <article key={index}>
+                <header><span>{String(index + 1).padStart(2, "0")}</span>{card.label}</header>
+                <h3>{card.title}</h3>
+                <p>{card.text}</p>
+                {card.href && <a href={card.href}>{card.ctaLabel || card.title} <span aria-hidden="true">{lang === "ar" ? "↖" : "↗"}</span></a>}
+              </article>
+            ))}
           </section>
-
-          <section className="air-quality-feature">
-            <AirQualityCard lang={lang} variant="feature" />
-          </section>
-
-          <section className={`feature-cluster ${layoutStyles.editorialCards}`}>
-            <div className={`panel info-card${homepageEditorialCards[0]?.href ? " info-card--interactive" : ""}`}>
-              <span className="eyebrow">{homepageEditorialCards[0].label}</span>
-              <h3>{homepageEditorialCards[0].title}</h3>
-              <p>{homepageEditorialCards[0].text}</p>
-              {homepageEditorialCards[0].href && homepageEditorialCards[0].ctaLabel ? (
-                <a className="feature-card__cta" href={homepageEditorialCards[0].href}>
-                  {homepageEditorialCards[0].ctaLabel}
-                </a>
-              ) : null}
-            </div>
-
-            <div className="feature-stack">
-              {homepageEditorialCards.slice(1, 3).map((card, index) => {
-                const content = (
-                  <>
-                    <span className="eyebrow">{card.label}</span>
-                    <h3>{card.title}</h3>
-                    <p>{card.text}</p>
-                    {card.href && card.ctaLabel ? (
-                      <span className="feature-card__cta">{card.ctaLabel}</span>
-                    ) : null}
-                  </>
-                );
-
-                return card.href ? (
-                  <a key={`${card.title}-${index}`} href={card.href} className="panel feature-mini">
-                    {content}
-                  </a>
-                ) : (
-                  <div key={`${card.title}-${index}`} className="panel feature-mini">
-                    {content}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="insight-strip">
-            <EditorialSignalCard signal={finalEditorialSignal} lang={lang} />
-          </section>
-
-          <section className="section-block">
-            <div className="section-header">
-              <div>
-                <span className="eyebrow">{t.sectionsLabel}</span>
-                <h2 className="section-title">{t.sectionsTitle}</h2>
-              </div>
-            </div>
-
-            <div className="section-card-grid section-card-grid--showcase">
-              {showcaseSections.map((section) => (
-                <a
-                  key={section.slug}
-                  href={withLang(section.href, lang)}
-                  className="panel section-card section-card--showcase"
-                >
-                  <span className="eyebrow section-card__slug">{String(section.ordinal).padStart(2, "0")}</span>
-                  <h3>{section.title}</h3>
-                  <p>{section.description}</p>
-                </a>
-              ))}
-            </div>
-          </section>
+          {finalEditorialSignal && <EditorialSignalCard signal={finalEditorialSignal} lang={lang} />}
+          <EditorialDirections lang={lang} title={t.sectionsTitle}
+            sections={showcaseSections.map(({slug,href,title,description,ordinal})=>({slug,href,title,description,ordinal}))} />
         </div>
       </main>
 

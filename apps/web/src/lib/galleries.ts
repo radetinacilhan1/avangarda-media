@@ -110,6 +110,7 @@ type GallerySeoRecord = {
 };
 
 type GalleryRecord = {
+  aiData?: unknown;
   id?: number | string;
   title?: string;
   title_en?: string;
@@ -221,6 +222,7 @@ export type GalleryTopic = {
 };
 
 export type GalleryItem = {
+  aiData?: unknown;
   availableLanguages?: Lang[];
   id: number | string;
   title: string;
@@ -794,6 +796,7 @@ function normalizeGalleryRecord(record: GalleryRecord, lang: Lang): GalleryItem 
     slug,
     availableLanguages: getTitleLanguages(record),
     description: getLocalizedValue(record as LocalizedRecord, "description", lang),
+    aiData: record.aiData,
     galleryDate: asText(record.galleryDate) || undefined,
     publishedAt: asText(record.publishedAt) || undefined,
     locationSummary: resolveLocationSummary(record, lang) || undefined,

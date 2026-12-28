@@ -19,6 +19,10 @@
     }
   },
   "attributes": {
+    "aiData": {
+      "type": "customField",
+      "customField": "global::ai-disclosure"
+    },
     "internalName": {
       "type": "string",
       "maxLength": 255,

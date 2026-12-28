@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { GalleryLightbox } from "@/components/gallery-lightbox";
+import { AiDisclosure } from "@/components/editorial-details";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import styles from "@/components/gallery-pages.module.css";
@@ -144,6 +145,7 @@ export default async function GalleryPage({
                 : null}
             </div>
 
+            <AiDisclosure value={gallery.aiData} lang={lang} />
             {gallery.topics.length ? (
               <div className={styles.detailTopics}>
                 {gallery.topics.map((topic) => (
@@ -157,7 +159,7 @@ export default async function GalleryPage({
 
           <section className={styles.photoStage} aria-labelledby="gallery-photographs-heading">
             <h2 className={styles.srOnly} id="gallery-photographs-heading">{copy.label}</h2>
-            <GalleryLightbox images={gallery.images} copy={copy} />
+            <GalleryLightbox images={gallery.images} copy={copy} lang={lang} />
           </section>
 
           {copyrightNote ? (

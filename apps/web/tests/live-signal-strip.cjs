@@ -33,7 +33,7 @@ vm.runInNewContext(compile(`${mappingNode.getText(pageAst)}\nexports.buildSignal
 function componentHarness() {
   const slots = [];
   let cursor = 0;
-  const react = { useState(initial) {
+  const react = { useEffect() {}, useRef: current => ({ current }), useState(initial) {
     const index = cursor++;
     if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial;
     return [slots[index], (value) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }];
@@ -105,7 +105,10 @@ for (const lang of langs) {
   assert.equal(groups(tree)[1].props["aria-hidden"], true);
   assert.deepEqual(signature(groups(tree)[0]), signature(groups(tree)[1]), "Both halves have identical text, hrefs and reserved images");
   assert.equal(links(tree).length, 12, "Thumbnails do not add links or change existing destinations");
-  assert.equal(nodes(tree).filter((node) => ["button", "input", "select", "textarea"].includes(node.type)).length, 0);
+  assert.equal(byType(tree, "button").length, 4, "Previous, pause, next and full list");
+  assert.equal(links(groups(tree)[1]).every(link => link.props.tabIndex === -1), true, "Replicas cannot steal keyboard focus");
+  assert.equal(links(groups(tree)[0]).every(link => link.props.tabIndex === undefined), true);
+  assert.equal(nodes(tree).some(node => node.props.onMouseEnter || node.props.onPointerEnter), false, "Hover never stops scrolling");
   assert.equal(byType(tree, "img").length, 8);
   byType(tree, "img").forEach((image) => {
     assert.equal(image.props.alt, "", "The matching link text already describes the photograph");
@@ -134,6 +137,18 @@ for (const lang of langs) {
   const nextFailure = byType(tree, "img")[0]; nextFailure.props.onError(); tree = render(props);
   assert.equal(byType(tree, "img").length, 4, "Independent failed URLs accumulate without restoring earlier failures");
   assert.equal(render({ ...props, items: [] }), null);
+  for (const size of [1, 2, 10]) {
+    const groupItems = Array.from({ length: size }, (_, id) => ({
+      id, text: "Story " + id, href: "/" + lang + "/a/" + id, label,
+    }));
+    const sample = render({ ...props, items: groupItems });
+    const [first, copy] = groups(sample);
+    assert.equal(links(first).length, size);
+    assert.deepEqual(signature(first), signature(copy));
+    assert.equal(copy.props["aria-hidden"], true);
+    assert.ok(links(copy).every(node => node.props.tabIndex === -1));
+    assert.equal(links(sample).filter(node => node.props.tabIndex !== -1).length, size);
+  }
   assert.equal(render({ ...props, items: [{ id: "empty", text: " ", href: "/valid", label: "Label", imageUrl: "/image.jpg" }, { id: "no-url", text: "Text", href: " ", label: "Label" }] }), null);
 }
 console.log("PASS live strip: 8-language real article-ID/cover mapping; thumbnail/small only with text fallback; unchanged limits/order/labels/destinations; decorative same-link images; identical repeated groups; synchronized idempotent error fallback without extra CMS requests or focus stops.");

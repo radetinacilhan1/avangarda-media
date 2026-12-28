@@ -1,7 +1,12 @@
 // Strapi v4 calls plugin register hooks before loading Content Manager.
 // The application's admin config supports config/bootstrap, not register.
+import { registerReaderFields } from "./reader-admin";
+import { registerNumberDisplay } from "../../admin/number-display";
+
 export default {
   register(app) {
+    registerReaderFields(app);
+    registerNumberDisplay(app);
     app.customFields.register({
       name: "map-color",
       type: "string",

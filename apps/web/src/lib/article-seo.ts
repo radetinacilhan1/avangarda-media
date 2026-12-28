@@ -23,7 +23,7 @@ export function articleSeo(article: ArticleSummary, lang: Lang) {
 export function articleJsonLd({
   article, authors, lang, image, section, slug,
 }: {
-  article: ArticleSummary & { publishedAt: string };
+  article: ArticleSummary & { publishedAt: string; editorialUpdatedAt?: string };
   authors: { name: string; slug?: string }[];
   lang: Lang;
   image?: string;
@@ -37,7 +37,7 @@ export function articleJsonLd({
     name: author.name.trim(),
     ...(author.slug?.trim() ? { url: buildLocalizedUrl(`/author/${canonicalAuthorSlug(author.slug.trim())}`, lang) } : {}),
   }));
-  // The public view counter updates updatedAt. It cannot establish dateModified.
+  // Legacy updatedAt also recorded visits. Only use an editorial timestamp.
   return JSON.stringify({
     "@context": "https://schema.org",
     "@type": "Article",
@@ -47,6 +47,8 @@ export function articleJsonLd({
     headline: article.title.trim(),
     description: articleSeo(article, lang).description,
     datePublished: article.publishedAt,
+    dateModified: article.editorialUpdatedAt && Date.parse(article.editorialUpdatedAt) > Date.parse(article.publishedAt)
+      ? article.editorialUpdatedAt : undefined,
     articleSection: section,
     inLanguage: lang,
     image: image && /^https?:\/\//i.test(image) ? [image] : undefined,

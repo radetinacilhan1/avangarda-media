@@ -1,5 +1,7 @@
 import { FooterNewsletterForm } from "@/components/footer-newsletter-form";
-import { SocialLinks } from "@/components/social-links";
+import { socialLinks } from "@/components/social-links";
+import { BrandLockup } from "@/components/brand-lockup";
+import s from "./footer.module.css";
 import { getGalleryLabel } from "@/lib/galleries";
 import { getHumanRightsLabel, getLegalCompassLabel } from "@/lib/human-rights";
 import { getInteractiveLabel } from "@/lib/interactive";
@@ -472,96 +474,68 @@ export function SiteFooter({ lang }: SiteFooterProps) {
   const legalCompassLabel = getLegalCompassLabel(lang);
   const interactiveLabel = getInteractiveLabel(lang);
 
+  const [read, explore, follow, top] = {
+    sr:["Čitaj","Istraži","Prati nas","Na vrh"], en:["Read","Explore","Follow us","Back to top"],
+    tr:["Oku","Keşfet","Bizi takip et","Başa dön"], fr:["Lire","Explorer","Suivez-nous","En haut"],
+    el:["Διαβάστε","Εξερευνήστε","Ακολουθήστε μας","Στην κορυφή"], es:["Leer","Explorar","Síguenos","Subir"],
+    de:["Lesen","Entdecken","Folge uns","Nach oben"], ar:["اقرأ","استكشف","تابعنا","إلى الأعلى"]
+  }[lang];
   return (
-    <>
-      <section className="site-prefooter" aria-label={`${copy.support.title} / ${copy.newsletterLabel}`}>
-        <div className="site-prefooter__inner">
-          <section className="site-footer__support" aria-labelledby="footer-support-title">
-            <div className="site-footer__support-copy">
-              <span className="site-footer__label">{copy.support.label}</span>
-              <h3 id="footer-support-title">{copy.support.title}</h3>
-              <p>{copy.support.description}</p>
-            </div>
-            <div className="site-footer__support-actions">
-              <a
-                className="site-footer__support-cta"
-                href={withLang("/podrzi", lang)}
-                title={copy.support.button}
-              >
-                {copy.support.button}
-              </a>
-              <p className="site-footer__support-note">{copy.support.note}</p>
-            </div>
+    <footer className={s.footer}>
+      <div className="page-shell">
+        <div className={s.calls}>
+          <section aria-labelledby="footer-support-title">
+            <span>{copy.support.label}</span>
+            <h3 id="footer-support-title">{copy.support.title}</h3>
+            <p>{copy.support.description}</p>
+            <div><a className={s.support} href={withLang("/podrzi",lang)}>{copy.support.button} ↗</a> <small>{copy.support.note}</small></div>
           </section>
-
-          <section id="footer-newsletter" className="site-footer__newsletter">
-            <div className="site-footer__newsletter-copy">
-              <span className="site-footer__label">{copy.newsletterLabel}</span>
-              <h3>{copy.newsletterTitle}</h3>
-            </div>
-            <FooterNewsletterForm
-              placeholder={copy.newsletterPlaceholder}
-              buttonLabel={copy.newsletterButton}
-              note={copy.newsletterNote}
-            />
+          <section id="footer-newsletter">
+            <span>{copy.newsletterLabel}</span>
+            <h3>{copy.newsletterTitle}</h3>
+            <FooterNewsletterForm lang={lang} placeholder={copy.newsletterPlaceholder} buttonLabel={copy.newsletterButton}/>
           </section>
         </div>
-      </section>
-
-      <footer className="site-footer">
-        <div className="site-footer__inner">
-        <div className="site-footer__top">
-          <div className="site-footer__brand">
-            <img className="site-footer__logo" src="/avangarda-logo.png" alt="Avangarda logo" />
-            <div className="site-footer__brand-copy">
-              <strong className="site-footer__brand-title">Avangarda</strong>
-              <p className="site-footer__brand-text">{copy.brandCopy}</p>
-              <SocialLinks lang={lang} />
-            </div>
+        <div className={s.links}>
+          <div><BrandLockup href={withLang("/", lang)} /><p>{copy.brandCopy}</p></div>
+          <div><strong>{copy.editorialLabel}</strong>
+          <a href={withLang("/", lang)}>{copy.editorialLinks.home}</a>
+          <a href={withLang("/o-nama", lang)}>{copy.editorialLinks.about}</a>
+          <a href={withLang("/editorial-principle", lang)}>{copy.editorialLinks.principle}</a>
+          <a href={withLang("/contribute", lang)}>{copy.editorialLinks.contribute}</a>
+          <a href={withLang("/contact", lang)}>{copy.editorialLinks.contact}</a>
+          <a href={withLang("/help", lang)}>{copy.editorialLinks.help}</a>
           </div>
-
-          <div className="site-footer__grid">
-            <div className="site-footer__column">
-              <span className="site-footer__label">{copy.editorialLabel}</span>
-              <a href={withLang("/", lang)}>{copy.editorialLinks.home}</a>
-              <a href={withLang("/o-nama", lang)}>{copy.editorialLinks.about}</a>
-              <a href={withLang("/editorial-principle", lang)}>{copy.editorialLinks.principle}</a>
-              <a href={withLang("/contact", lang)}>{copy.editorialLinks.contact}</a>
-              <a href={withLang("/help", lang)}>{copy.editorialLinks.help}</a>
-              <a href={withLang("/contribute", lang)}>{copy.editorialLinks.contribute}</a>
-            </div>
-
-            <div className="site-footer__column site-footer__column--sections">
-              <span className="site-footer__label">{copy.sectionsLabel}</span>
-              <div className="site-footer__section-links">
-                <a href={withLang("/section/front", lang)}>{copy.sectionsLinks.news}</a>
-                <a href={withLang("/section/analysis", lang)}>{copy.sectionsLinks.analysis}</a>
-                <a href={withLang("/section/interview", lang)}>{copy.sectionsLinks.interview}</a>
-                <a href={withLang("/section/column", lang)}>{copy.sectionsLinks.column}</a>
-                <a href={withLang("/ljudska-prava", lang)}>{humanRightsLabel}</a>
-                <a href={withLang("/interaktivno", lang)}>{interactiveLabel}</a>
-                <a href={withLang("/archive", lang)}>{copy.sectionsLinks.archive}</a>
-                <a href={withLang("/galerije", lang)}>{galleryLabel || copy.sectionsLinks.galleries}</a>
-                <a href={withLang("/mapa", lang)}>{copy.sectionsLinks.storyMap}</a>
-                <a href={withLang("/pravni-kompas", lang)}>{legalCompassLabel}</a>
-                <a href={withLang("/topics", lang)}>{copy.sectionsLinks.topics}</a>
-              </div>
-            </div>
+          <div><strong>{read}</strong>
+          <a href={withLang("/section/front", lang)}>{copy.sectionsLinks.news}</a>
+          <a href={withLang("/section/analysis", lang)}>{copy.sectionsLinks.analysis}</a>
+          <a href={withLang("/section/interview", lang)}>{copy.sectionsLinks.interview}</a>
+          <a href={withLang("/section/column", lang)}>{copy.sectionsLinks.column}</a>
+          <a href={withLang("/archive", lang)}>{copy.sectionsLinks.archive}</a>
+          </div>
+          <div><strong>{explore}</strong>
+          <a href={withLang("/pravni-kompas", lang)}>{legalCompassLabel}</a>
+          <a href={withLang("/ljudska-prava", lang)}>{humanRightsLabel}</a>
+          <a href={withLang("/galerije", lang)}>{galleryLabel || copy.sectionsLinks.galleries}</a>
+          <a href={withLang("/mapa", lang)}>{copy.sectionsLinks.storyMap}</a>
+          <a href={withLang("/topics", lang)}>{copy.sectionsLinks.topics}</a>
+          <a href={withLang("/interaktivno", lang)}>{interactiveLabel}</a>
+          </div>
+          <div><strong>{follow}</strong>
+            {socialLinks.map(({key,label,href}) => <a key={key} href={href} target="_blank" rel="noopener noreferrer">{label}</a>)}
           </div>
         </div>
-
-        <div className="site-footer__bottom">
-          <span className="site-footer__bottomline">{copy.copyright}</span>
-          <span className="site-footer__bottomline">{copy.slogan}</span>
-          <div className="site-footer__legal">
-            <a href={withLang("/privacy-policy", lang)}>{copy.privacy}</a>
-            <a href={withLang("/terms-of-use", lang)}>{copy.terms}</a>
-            <a href={withLang("/impresum", lang)}>{copy.impressum}</a>
-            <a href={withLang("/cookie-policy", lang)}>{copy.cookies}</a>
+        <div className={s.bottom}>
+          <span>{copy.copyright}</span>
+          <div>
+          <a href={withLang("/privacy-policy", lang)}>{copy.privacy}</a>
+          <a href={withLang("/terms-of-use", lang)}>{copy.terms}</a>
+          <a href={withLang("/cookie-policy", lang)}>{copy.cookies}</a>
+          <a href={withLang("/impresum", lang)}>{copy.impressum}</a>
           </div>
+          <a href="#top">{top} ↑</a>
         </div>
-        </div>
-      </footer>
-    </>
+      </div>
+    </footer>
   );
 }

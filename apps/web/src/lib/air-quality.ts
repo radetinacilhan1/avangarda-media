@@ -19,6 +19,7 @@ export type AirQualityCountryGroup = {
 };
 
 export type AirQualitySnapshot = {
+  hourly?: { time: string; aqi: number }[];
   cityId: AirQualityCityId;
   cityLabel: string;
   aqi: number | null;

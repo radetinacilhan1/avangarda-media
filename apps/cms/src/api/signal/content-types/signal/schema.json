@@ -7,9 +7,17 @@
     "displayName": "Signali"
   },
   "options": {
-    "draftAndPublish": false
+    "draftAndPublish": true
   },
   "attributes": {
+    "numberDisplay": {
+      "type": "customField",
+      "customField": "global::number-display"
+    },
+    "aiData": {
+      "type": "customField",
+      "customField": "global::ai-disclosure"
+    },
     "title": {
       "type": "string",
       "required": true

@@ -9,6 +9,19 @@ const { installGalleryWriteGuard } = require("../../gallery-write-guard");
 // native controllers, their RBAC checks, validation and publish events.
 module.exports = (plugin) => {
   installEditorialAdminRoutes(plugin);
+  // The v4 admin requests the current relation before a single type has its first ID.
+  // Never send the literal "undefined" to Postgres. Persisted relations use native RBAC.
+  const existing = plugin.controllers.relations.findExisting;
+  plugin.controllers.relations.findExisting = async function (ctx) {
+    const { model, targetField, id } = ctx.params;
+    if (model === "api::editorial-signal.editorial-signal" && targetField === "linkedArticle" && id === "undefined") {
+      const permission = strapi.plugin("content-manager").service("permission-checker").create({ userAbility: ctx.state.userAbility, model });
+      if (permission.cannot.read(null, targetField)) return ctx.forbidden();
+      ctx.body = { data: null };
+      return;
+    }
+    return existing.call(this, ctx);
+  };
   // Preserve the native publication controller while returning an explicit
   // conflict response when a saved preview has an obsolete selection revision.
   for (const action of ["publish", "publishMany", "unpublish", "unpublishMany"]) {

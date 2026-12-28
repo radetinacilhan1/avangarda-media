@@ -7,8 +7,12 @@
     "content": { "type": "text", "required": true },
     "status": { "type": "enumeration", "enum": ["pending","approved","rejected"], "default": "pending" },
     "article": { "type": "relation", "relation": "manyToOne", "target": "api::article.article" },
+    "parent": { "type": "relation", "relation": "manyToOne", "target": "api::comment.comment" },
+    "language": { "type": "enumeration", "enum": ["sr","en","tr","fr","es","de","el","ar"] },
+    "wasReply": { "type": "boolean", "private": true, "default": false, "configurable": false },
+    "reported": { "type": "boolean", "private": true, "default": false },
     "authorName": { "type": "string" },
-    "authorEmail": { "type": "email" },
-    "ipHash": { "type": "string" }
+    "authorEmail": { "type": "email", "private": true },
+    "ipHash": { "type": "string", "private": true }
   }
 }

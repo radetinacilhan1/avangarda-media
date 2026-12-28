@@ -1,0 +1,38 @@
+.notes,.statement,.directions {font:400 1rem/1.55 var(--av-sans);color:var(--text-primary);margin-block-start:clamp(52px,7vw,112px);overflow-wrap:anywhere}
+.notes {display:grid;gap:clamp(16px,2.2vw,30px);grid-template-columns:repeat(3,minmax(0,1fr))}
+.notes article{border-block-start:2px solid currentColor;padding-top:20px;display:flex;flex-direction:column;align-items:flex-start}
+.notes header,.statement header>span {color:var(--accent);font:700 .78rem/1.45 var(--av-sans);letter-spacing:.07em;text-transform:uppercase}
+.notes header span{font:400 .8rem/1.2 var(--av-mono);padding-inline-end:10px;margin-inline-end:10px;border-inline-end:1px solid var(--line);color:var(--text-secondary)}
+.notes h3,.statement blockquote,.story p{font:400 clamp(1.6rem,2.4vw,2.2rem)/1.17 var(--av-serif);text-transform:none;letter-spacing:-.05em;margin:24px 0 12px;text-wrap:pretty}
+.notes p{color:var(--text-secondary);font-size:1.08rem;line-height:1.6;margin:0 0 20px}
+.notes a,.statement>a,.story a{font-weight:700;font-size:.9rem;display:inline-flex;gap:9px;align-items:center;margin-block-start:auto}
+.notes a span,.story a span,.statement>a span{color:var(--accent);font:400 1.36rem/1 var(--av-sans)}
+.notes a,.story a,.statement a{text-decoration:none}
+.notes a:hover,.story a:hover,.statement a:hover{text-decoration:underline;text-underline-offset:4px}
+.statement{max-width:1080px;margin-inline:auto;text-align:center;padding-block:clamp(10px,2.4vw,46px)}
+.statement header{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;font:400 .89rem/1.45 var(--av-mono)}
+.statement header>span {border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+.statement bdi::before,.statement header a::before{content:"/";margin-inline-end:10px;color:var(--text-secondary)}
+.statement blockquote{font-size:clamp(2.1rem,4.1vw,4.6rem);text-wrap:balance;line-height:1.09;margin:32px auto 24px;white-space:pre-line}
+.directions h2{display:flex;align-items:center;gap:24px;font:700 clamp(2rem,3.3vw,3rem)/1.14 var(--av-display);letter-spacing:-.035em;text-transform:uppercase;margin:0 0 24px}
+.directions h2::after{content:"";height:1px;background:var(--line);flex:1}
+.spread,.story{display:grid;align-items:center;gap:clamp(20px,3vw,54px);grid-template-columns:minmax(0,30%) minmax(0,1fr)}
+.story{grid-template-columns:minmax(0,1.34fr) minmax(0,1fr)}
+.choices{border-block-start:1px solid var(--line)}
+.choices button {background:transparent;border:0;border-radius:0;border-block-end:1px solid var(--line);display:flex;gap:.55em;align-items:center;width:100%;padding:16px 0;text-align:start;font:700 clamp(1.4rem,2.25vw,2.2rem)/1.2 var(--av-sans);letter-spacing:-.055em;color:inherit;cursor:pointer}
+.choices small{font:400 .82rem/1 var(--av-mono);letter-spacing:0}
+.choices button[aria-selected=true],.choices button:hover{color:var(--accent)}
+.choices button span{margin-inline-start:auto;font:400 .85em/1 var(--av-sans)}
+.collage{background-image:url('/kolaz/ilustracije/cetiri-pravca.webp');background-size:200% 200%;background-repeat:no-repeat;aspect-ratio:3/2}
+.story p{font-size:clamp(1.42rem,2.45vw,2.4rem);margin:0 0 24px}
+.story a{font-size:.8rem;text-transform:uppercase;letter-spacing:.03em}
+.notes :dir(rtl),.statement :dir(rtl),.directions :dir(rtl){letter-spacing:normal;line-height:1.55}
+@media(max-width:900px){.story{grid-template-columns:1fr;gap:12px}.collage{width:min(100%,380px);margin:auto}.story p{margin-bottom:12px}}
+@media(max-width:720px){
+  .notes,.spread{grid-template-columns:minmax(0,1fr);gap:28px}
+  .notes h3{margin-block-start:16px}.notes p{font-size:1rem;margin-bottom:12px}
+  .statement blockquote{font-size:clamp(1.82rem,7.9vw,3.3rem);margin-block:24px}
+  .choices{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}
+  .choices button{font-size:clamp(1rem,5vw,1.45rem);gap:6px;padding-block:13px}
+  .choices small{font-size:.66rem}.story{text-align:center}
+}

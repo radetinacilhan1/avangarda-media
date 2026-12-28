@@ -1,0 +1,12 @@
+.disclosure {
+  max-width:100%; width:fit-content; min-width:0; text-align:start; margin-block:.65rem;
+  padding-block:.1rem; font:400 .875rem/1.5 var(--av-sans),sans-serif;
+  text-transform:none; letter-spacing:normal; overflow-wrap:anywhere; color:inherit;
+}
+.disclosure > summary { cursor:pointer; text-decoration:underline; text-decoration-color:#e9b900; text-underline-offset:.22em; padding:.5rem 0; font-weight:700; }
+.disclosure > summary:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+.disclosure > div { max-width:58ch; margin:.32rem 0; white-space:pre-line; }
+.line, .both { text-decoration:underline #ffd228 .07em; text-underline-offset:.13em; }
+.yellow, .both { color:#ffd228; }
+:global(html[data-theme=light]) :is(.yellow,.both) { color:#7f5500; }
+:global(html[data-theme=light]) :is(.line,.both) { text-decoration-color:#b58400; }

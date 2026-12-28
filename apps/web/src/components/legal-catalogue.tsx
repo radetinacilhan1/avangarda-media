@@ -25,9 +25,13 @@ function shouldHandle(event: MouseEvent<HTMLAnchorElement>) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
-export function LegalCatalogue({ lang, initial, copy, catalogueCopy }: {
+export function LegalCatalogue({ lang, initial, copy, catalogueCopy, documents, disclaimer, notice }: {
   lang: Lang; initial: LegalCatalogueResult; copy: Copy; catalogueCopy: LegalCatalogueCopy;
+  documents: string; disclaimer: string; notice: string;
 }) {
+  const [expanded,setExpanded] = useState(false);
+  const composing = useRef(false);
+  const editing = useRef(false);
   const [data, setData] = useState(initial);
   const [controls, setControls] = useState<LegalCatalogueState>({ ...initial.filters, page: initial.page });
   const [pending, setPending] = useState(false);
@@ -47,8 +51,9 @@ export function LegalCatalogue({ lang, initial, copy, catalogueCopy }: {
   };
 
   const request = useCallback((next: LegalCatalogueState, options: RequestOptions = {}) => {
-    // Invalidate immediately, including the debounce window, so a slow previous
-    // response cannot replace a newer keystroke, selection or Back navigation.
+    // A typing session creates a single history entry, including spaced multi-word queries.
+    if (!options.delay && !options.history) editing.current = false;
+    if (options.history === "none") editing.current = false;
     const requestId = ++sequence.current;
     controller.current?.abort();
     if (debounce.current) clearTimeout(debounce.current);
@@ -81,6 +86,7 @@ export function LegalCatalogue({ lang, initial, copy, catalogueCopy }: {
           if (options.history === "none" || options.history === "replace") window.history.replaceState(null, "", href);
           else window.history.pushState(null, "", href);
         }
+        editing.current = Boolean(options.delay || options.history === "replace");
         if (options.focusResults) {
           resultStart.current?.focus({ preventScroll: true });
           resultStart.current?.scrollIntoView({ block: "start", behavior: "instant" });
@@ -108,14 +114,26 @@ export function LegalCatalogue({ lang, initial, copy, catalogueCopy }: {
     window.addEventListener("popstate", onPopState);
     return () => {
       window.removeEventListener("popstate", onPopState);
-      ++sequence.current;
+      // Invalidate even a response that has already passed the network abort step.
+      sequence.current += 1;
       controller.current?.abort();
       if (debounce.current) clearTimeout(debounce.current);
     };
   }, [initial, lang, request]);
 
   function changeFilter(key: LegalFacet | "q", value: string) {
-    request({ ...currentControls.current, [key]: value, page: 1 }, { changed: key === "q" ? undefined : key, delay: key === "q" });
+    const next = { ...currentControls.current, [key]: value, page: 1 };
+    if (key === "q" && composing.current) {
+      ++sequence.current;
+      controller.current?.abort();
+      if (debounce.current) clearTimeout(debounce.current);
+      currentControls.current = next;
+      setControls(next);
+      setPending(false);
+      return;
+    }
+    request(next, { changed: key === "q" ? undefined : key, delay: key === "q",
+      history: key === "q" && editing.current ? "replace" : "push" });
   }
 
   function follow(event: MouseEvent<HTMLAnchorElement>, next: LegalCatalogueState, focusResults = false) {
@@ -140,34 +158,43 @@ export function LegalCatalogue({ lang, initial, copy, catalogueCopy }: {
   const visiblePages = [...new Set([1, data.pageCount, data.page - 2, data.page - 1, data.page, data.page + 1, data.page + 2])]
     .filter((page) => page >= 1 && page <= data.pageCount).sort((left, right) => left - right);
 
+  const [search,all,filters] = {
+    sr:["Pretraži","Sve","Filteri"],en:["Search","All","Filters"],tr:["Ara","Tümü","Filtreler"],
+    fr:["Rechercher","Tous","Filtres"],de:["Suchen","Alle","Filter"],es:["Buscar","Todos","Filtros"],
+    el:["Αναζήτηση","Όλα","Φίλτρα"],ar:["ابحث","الكل","المرشحات"]
+  }[lang];
+  const count = LEGAL_FACETS.filter(key=>controls[key]).length;
+  const choices = [{value:"", label:all, count:data.facets.type.reduce((n,item)=>n+item.count,0)},...data.facets.type];
   return (
-    <div className={styles.catalogue}>
-      <form action={`/${lang}/pravni-kompas`} method="get" className={`panel resource-hub__filter-panel ${styles.form}`}
-        onSubmit={(event) => { event.preventDefault(); request({ ...currentControls.current, page: 1 }); }}>
-        <div className={`resource-hub__filter-grid ${styles.filters}`}>
-          <label className="resource-hub__field">
-            <span>{copy.searchResourcesLabel}</span>
-            <input type="search" name="q" value={controls.q} maxLength={200} placeholder={copy.searchResourcesPlaceholder}
-              className="resource-hub__input" onChange={(event) => changeFilter("q", event.target.value)} />
-          </label>
-          {LEGAL_FACETS.map((facet) => (
-            <label className="resource-hub__field" key={facet}>
-              <span>{fieldLabels[facet]}</span>
-              <select name={facet} value={controls[facet]} className="resource-hub__select"
-                onChange={(event) => changeFilter(facet, event.target.value)}>
-                <option value="">{allLabels[facet]}</option>
-                {data.facets[facet].map((option) => <option key={option.value} value={option.value}>{option.label} ({option.count})</option>)}
-              </select>
-            </label>
-          ))}
-        </div>
-        <div className="resource-hub__filter-actions">
-          <button type="submit" className="button-secondary">{copy.searchResourcesLabel}</button>
-          {(data.active.length > 0 || ["q", ...LEGAL_FACETS].some((key) => controls[key])) && <a href={`/${lang}/pravni-kompas`} className="button-secondary"
-            onClick={(event) => follow(event, { q: "", type: "", area: "", framework: "", right: "", page: 1 })}>{copy.clearFiltersLabel}</a>}
-        </div>
+    <div id="documents" className={styles.catalogue}>
+      <form id="catalogue-search" action={`/${lang}/pravni-kompas`} method="get" className={styles.form}
+        onSubmit={event => { event.preventDefault(); if (!composing.current) request({ ...currentControls.current, page: 1 }); }}>
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/>
+        </svg>
+        <input type="search" name="q" value={controls.q} maxLength={200} placeholder={copy.searchResourcesPlaceholder}
+          aria-label={copy.searchResourcesLabel} aria-controls="legal-items"
+          onCompositionStart={()=>{composing.current=true;}}
+          onCompositionEnd={event=>{composing.current=false;changeFilter("q",event.currentTarget.value);}}
+          onChange={(event) => changeFilter("q", event.target.value)} />
+        <button type="submit" aria-label={copy.searchResourcesLabel}><span>{search}</span> {lang==="ar"?"←":"→"}</button>
       </form>
+      <div className={styles.summary} aria-live="polite" aria-atomic="true">
+        <strong>{fill(catalogueCopy.results, { total: data.total })}</strong>
+        <span>{fill(catalogueCopy.range, { from: data.from, to: data.to, total: data.total })}</span>
+      </div>
+      <div className={styles.status} aria-live="polite" aria-atomic="true">
+        {data.cleared.length > 0 && <p>{catalogueCopy.cleared} {data.cleared.map((facet) => fieldLabels[facet]).join(", ")}</p>}
+        {pending ? <p>{catalogueCopy.loading}</p> : failed ? <p role="alert">{catalogueCopy.error} <button type="button" className={styles.retry}
+          onClick={() => request(currentControls.current, retryOptions.current)}>{catalogueCopy.retry}</button></p> : null}
+      </div>
 
+
+      <div className={styles.notice}><span title={notice} aria-label={notice}>ⓘ</span>{disclaimer}</div>
+      <div className={styles.tabs} role="group" aria-label={copy.resourceTypeLabel}>
+        {choices.map(option=><button key={option.value} type="button" aria-pressed={controls.type===option.value}
+          onClick={()=>changeFilter("type",option.value)}>{option.label} <sup>{option.count}</sup></button>)}
+      </div>
       {data.active.length > 0 && <div className={styles.active} aria-label={catalogueCopy.active}>
         <span className={styles.activeLabel}>{catalogueCopy.active}</span>
         {data.active.map((filter) => {
@@ -178,33 +205,48 @@ export function LegalCatalogue({ lang, initial, copy, catalogueCopy }: {
         })}
       </div>}
 
-      <div className={styles.status} aria-live="polite" aria-atomic="true">
-        {data.cleared.length > 0 && <p>{catalogueCopy.cleared} {data.cleared.map((facet) => fieldLabels[facet]).join(", ")}</p>}
-        {pending ? <p>{catalogueCopy.loading}</p> : failed ? <p role="alert">{catalogueCopy.error} <button type="button" className={styles.retry}
-          onClick={() => request(currentControls.current, retryOptions.current)}>{catalogueCopy.retry}</button></p> : null}
-      </div>
 
-      <div className={styles.summary} ref={resultStart} tabIndex={-1}>
-        <strong>{fill(catalogueCopy.results, { total: data.total })}</strong>
-        <span>{fill(catalogueCopy.range, { from: data.from, to: data.to, total: data.total })}</span>
-      </div>
-      <div aria-busy={pending} className={styles.results}>
-        {data.items.length ? <div className={`resource-hub__resource-grid ${styles.grid}`}>
-          {data.items.map((resource) => <article key={resource.slug} className={`panel resource-hub__resource-card ${styles.card}`}>
-            <div className="resource-hub__resource-meta">
-              <span className="topic-pill" data-legal-type={resource.resourceType}>{resource.typeLabel}</span><span className="topic-pill">{resource.frameworkLabel}</span>
-            </div>
-            <h3 className={`resource-hub__card-title ${styles.title}`}><a href={resource.href}>{resource.title}</a></h3>
-            {resource.shortDescription && <p className={`resource-hub__card-copy ${styles.description}`}>{resource.shortDescription}</p>}
-            <div className="resource-hub__resource-actions"><a href={resource.href} className="button-secondary">{copy.openResourceLabel}</a></div>
-          </article>)}
-        </div> : <div className="panel empty-state resource-hub__empty"><h3>{copy.noResultsTitle}</h3><p>{copy.noResultsCopy}</p></div>}
-      </div>
+      <div className={styles.columns}>
+        <aside>
+          <button className={styles.toggle} type="button" aria-expanded={expanded} aria-controls="catalogue-fields"
+            onClick={()=>setExpanded(value=>!value)}>{filters} ({count}) <span>{expanded?"−":"+"}</span></button>
+          <h2>☷　{filters}</h2>
+          <div id="catalogue-fields" className={styles.filters} data-open={expanded}>
+          {LEGAL_FACETS.map((facet) => (
+            <label key={facet}>
+              <span>{fieldLabels[facet]}</span>
+              <select name={facet} value={controls[facet]} form="catalogue-search"
+                onChange={(event) => changeFilter(facet, event.target.value)}>
+                <option value="">{allLabels[facet]}</option>
+                {data.facets[facet].map((option) => <option key={option.value} value={option.value}>{option.label} ({option.count})</option>)}
+              </select>
+            </label>
+          ))}
 
+          </div>
+          {(data.active.length > 0 || ["q", ...LEGAL_FACETS].some((key) => controls[key])) && <a href={`/${lang}/pravni-kompas`} className={styles.clear}
+            onClick={(event) => follow(event, { q: "", type: "", area: "", framework: "", right: "", page: 1 })}>{copy.clearFiltersLabel}</a>}
+
+        </aside>
+        <div id="legal-items" ref={resultStart} tabIndex={-1} className={styles.results}>
+          <h2>{documents} <sup>{data.total}</sup></h2>
+          <div aria-busy={pending}>
+            {data.items.length ? data.items.map((resource,i) => <article key={resource.slug} className={styles.card}>
+              <span aria-hidden="true">{String(data.from+i).padStart(2,"0")}</span>
+              <div>
+                <h3><a href={resource.href}>{resource.title}</a></h3>
+                {resource.areaLabel && <span>{resource.areaLabel}</span>}
+                {resource.shortDescription && <p>{resource.shortDescription}</p>}
+              </div>
+              <span data-legal-type={resource.resourceType}>{resource.typeLabel}</span>
+              <span>{resource.frameworkLabel}</span>
+              <a href={resource.href} aria-label={copy.openResourceLabel + " · " + resource.title}>{lang==="ar"?"↖":"↗"}</a>
+            </article>) : <div><h3>{copy.noResultsTitle}</h3><p>{copy.noResultsCopy}</p></div>}
+          </div>
       <nav className={styles.pagination} aria-label={catalogueCopy.pagination}>
         <p>{fill(catalogueCopy.page, { page: data.page, pages: data.pageCount })}</p>
         <div className={styles.pageLinks}>
-          {data.page > 1 && <a className="button-secondary" rel="prev" aria-disabled={pending || undefined} href={legalCatalogueHref(lang, { ...appliedState, page: data.page - 1 })}
+          {data.page > 1 && <a rel="prev" aria-disabled={pending || undefined} href={legalCatalogueHref(lang, { ...appliedState, page: data.page - 1 })}
             onClick={(event) => followPage(event, data.page - 1)}>{catalogueCopy.previous}</a>}
           {visiblePages.map((page, index) => <span key={page} className={styles.pageSlot}>
             {index > 0 && page - visiblePages[index - 1] > 1 && <span aria-hidden="true">…</span>}
@@ -212,10 +254,12 @@ export function LegalCatalogue({ lang, initial, copy, catalogueCopy }: {
               aria-label={fill(catalogueCopy.page, { page, pages: data.pageCount })}
               onClick={(event) => followPage(event, page)}>{page}</a>
           </span>)}
-          {data.page < data.pageCount && <a className="button-secondary" rel="next" aria-disabled={pending || undefined} href={legalCatalogueHref(lang, { ...appliedState, page: data.page + 1 })}
+          {data.page < data.pageCount && <a rel="next" aria-disabled={pending || undefined} href={legalCatalogueHref(lang, { ...appliedState, page: data.page + 1 })}
             onClick={(event) => followPage(event, data.page + 1)}>{catalogueCopy.next}</a>}
         </div>
       </nav>
+        </div>
+      </div>
     </div>
   );
 }

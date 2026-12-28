@@ -82,7 +82,15 @@ assert.equal(schema.attributes.internalName.maxLength, 255);
 assert.equal(schema.attributes.internalName.private, true);
 assert.equal(schema.attributes.adminLabel.private, true);
 assert.equal(schema.attributes.adminLabel.type, "text");
+// Disclosure is structured per photograph. Confirm its storage is JSON, while
+// all freeform caption and credit fields below still require unbounded text.
+const registered = [];
+require("../src/custom-fields").registerAvangardaCustomFields({ customFields: { register: field => registered.push(field) } });
+assert.equal(schema.attributes.aiData.type, "customField");
+assert.equal(schema.attributes.aiData.customField, "global::ai-disclosure");
+assert.equal(registered.find(field => field.name === "ai-disclosure")?.type, "json");
 for (const [name, attribute] of Object.entries(schema.attributes)) {
+  if (name === "aiData") continue;
   if (["internalName", "image", "layout", "insertAfterParagraph", "creditType", "year", "photoDate", "rotation", "showCredit", "downloadable", "watermark"].includes(name)) continue;
   assert.equal(attribute.type, "text", `${name} must preserve long freeform values without varchar(255) failures`);
 }
@@ -98,6 +106,7 @@ const legacyLayout = {
 };
 const edited = galleryLayout({ layout: legacyLayout }).layout;
 const creditLayout = edited.components[IMAGE_COMPONENT_UID];
+assert.equal(creditLayout.layouts.edit.flat().filter(field => field.name === "aiData").length, 1);
 assert.equal(creditLayout.attributes.year.type, "integer", "Do not modify Strapi schema or validators");
 assert.equal(edited.contentType.layouts.edit.flat().some((field) => field.name === "shareImageRotation"), false);
 assert.equal(creditLayout.layouts.edit.flat().some((field) => field.name === "rotation"), false);

@@ -1,8 +1,8 @@
-import { ArticleFacts } from "@/components/article-facts";
+import { AiDisclosure } from "@/components/editorial-details";
+import { ArticleComments } from "@/components/article-comments";
+import { ReaderTools } from "@/components/reader-tools";
 import { storyNote } from "@/components/story-note";
 import { PUBLICATION_NOTE_POPULATE } from "@/lib/editorial";
-import { MostReadList } from "@/components/most-read-list";
-import { mostReadQuery, rankMostReadArticles } from "@/lib/most-read";
 import { articleLocations, articleReadingTime } from "@/lib/article-metadata";
 import { localizeArticleStyle } from "@/lib/article-style";
 import { notFound } from "next/navigation";
@@ -17,13 +17,13 @@ import { cache } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ArticleViewTracker } from "@/components/article-view-tracker";
-import articleNavigation from "@/components/article-navigation.module.css";
+import styles from "@/components/article-navigation.module.css";
 import { SignalBlock } from "@/components/signal-block";
-import { articleDisplayDate, getAuthorLabel, localizeArticle, localizeAuthor } from "@/lib/content";
+import { articleDisplayDate, localizeArticle, localizeAuthor, localizeTopic } from "@/lib/content";
 import { getContentShareImage } from "@/lib/content-share-image";
 import { EditorialPhoto } from "@/components/editorial-photo";
 import { coverPlacement, displayedRatio, orientShareImage } from "@/lib/photo-orientation";
-import { getFallbackArticleBySlug, getFallbackAuthorBySlug } from "@/lib/fallback-content";
+import { getFallbackArticleBySlug } from "@/lib/fallback-content";
 import { ArticleRelatedGalleries } from "@/components/article-related-galleries";
 import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18n";
 import { isDemoContentEnabled } from "@/lib/runtime-content";
@@ -36,8 +36,8 @@ import {
   resolveImageAlt,
   resolveImageCaption,
 } from "@/lib/image-credits";
-import { buildSeoMetadata } from "@/lib/seo";
-import { getHeaderSectionNavKey, getSectionAliases, normalizeSectionRecord, normalizeSectionSlug } from "@/lib/sections";
+import { buildLocalizedUrl, buildSeoMetadata } from "@/lib/seo";
+import { getHeaderSectionNavKey, getSectionHref, getSectionAliases, normalizeSectionRecord, normalizeSectionSlug } from "@/lib/sections";
 import { getRichTextHtml } from "@/lib/richtext";
 import { fetchSignalsForAnalysisArticle } from "@/lib/signals";
 import { formatDisplayDate, getStrapiMediaUrl, strapiGet, unwrapStrapiCollection } from "@/lib/strapi";
@@ -52,7 +52,6 @@ type Author = {
   bio_tr?: string;
   bio_fr?: string;
   bio_de?: string;
-  email?: string;
   photo?: {
     url?: string;
     formats?: {
@@ -85,7 +84,11 @@ type Article = {
   section: string;
   focus?: string;
   style?: string;
-  viewCount?: number;
+  editorialUpdatedAt?: string;
+  initialStyle?: "first" | "sections" | "off";
+  commentsClosed?: boolean;
+  aiData?: unknown;
+  tags?: unknown;
   publicationNote?: unknown;
   videoEmbedUrl?: string;
   authors?: unknown;
@@ -114,21 +117,24 @@ type Article = {
   };
 };
 
-type Comment = {
-  id: number;
-  content: string;
-  authorName?: string;
-  createdAt?: string;
+type NamedRelation = { id: number; slug?: string; name?: string };
+
+const labels = {
+  sr: ["Izmenjeno", "Stil", "Fokus", "Teme", "Lokacije", "Oznake", "Još od autora", "Slični tekstovi", "Profil autora"],
+  en: ["Updated", "Style", "Focus", "Topics", "Locations", "Tags", "More by this author", "Related stories", "Author profile"],
+  tr: ["Güncellendi", "Stil", "Odak", "Konular", "Konumlar", "Etiketler", "Yazarın diğer yazıları", "Benzer yazılar", "Yazar profili"],
+  de: ["Aktualisiert", "Stil", "Fokus", "Themen", "Orte", "Schlagwörter", "Mehr vom Autor", "Ähnliche Texte", "Autorenprofil"],
+  fr: ["Mis à jour", "Style", "Focus", "Thèmes", "Lieux", "Mots-clés", "Du même auteur", "Articles similaires", "Profil de l’auteur"],
+  es: ["Actualizado", "Estilo", "Enfoque", "Temas", "Lugares", "Etiquetas", "Más del autor", "Textos relacionados", "Perfil del autor"],
+  el: ["Ενημέρωση", "Ύφος", "Εστίαση", "Θέματα", "Τοποθεσίες", "Ετικέτες", "Από τον ίδιο συντάκτη", "Σχετικά κείμενα", "Προφίλ συντάκτη"],
+  ar: ["حُدّث", "الأسلوب", "التركيز", "المواضيع", "المواقع", "الوسوم", "المزيد للكاتب", "مقالات ذات صلة", "ملف الكاتب"],
 };
 
-type HomepageSidebarItem = {
-  id?: number;
-  title?: string;
-  shortDescription?: string;
-  link?: string;
-};
+const titleFields = ["title", "title_en", "title_tr", "title_fr", "title_de", "title_es", "title_el", "title_ar", "slug", "section", "publishedAt", "editorialDate"];
 
 const ARTICLE_DETAIL_POPULATE_QUERY = [
+  ...["name", "slug", "bio", "bio_en", "bio_tr", "bio_fr", "bio_de", "bio_es", "bio_el", "bio_ar"]
+    .map((field, index) => `populate[authors][fields][${index}]=${field}`),
   "populate[authors][populate][0]=photo",
   "populate[cover]=*",
   "populate[coverMeta][populate][0]=image",
@@ -139,35 +145,25 @@ const ARTICLE_DETAIL_POPULATE_QUERY = [
   "populate[seo]=*",
   PUBLICATION_NOTE_POPULATE,
   "populate[topics]=*",
+  "populate[tags][fields][0]=name",
   ...["slug", "name", "name_en", "name_tr", "name_fr", "name_de", "name_es", "name_el", "name_ar", "latitude", "longitude", "active"].map((field, index) => `populate[locations][fields][${index}]=${field}`),
-  "populate[relatedArticles][populate][authors][populate][0]=photo",
+  "populate[relatedArticles][filters][publishedAt][$notNull]=true",
+  ...titleFields.map((field, index) => `populate[relatedArticles][fields][${index}]=${field}`),
+  "populate[relatedArticles][populate][coverMeta][fields][0]=rotation",
   "populate[relatedArticles][populate][cover]=*",
   "populate[relatedGalleries][filters][publishedAt][$notNull]=true",
   "populate[relatedGalleries][populate][images][populate][0]=image",
   "populate[relatedGalleries][populate][shareImage]=*",
 ].join("&");
 
-const ARTICLE_CARD_FIELDS = [
-  "title", "subtitle", "slug", "section", "publishedAt", "editorialDate", "viewCount",
-  "title_en", "title_tr", "title_fr", "title_de", "title_es", "title_el", "title_ar",
-  "subtitle_en", "subtitle_tr", "subtitle_fr", "subtitle_de", "subtitle_es", "subtitle_el", "subtitle_ar",
-].map((field, index) => `fields[${index}]=${field}`).join("&");
-
-const ARTICLE_CARD_AUTHORS = [
-  "populate[authors][fields][0]=name",
-  "populate[authors][fields][1]=slug",
-].join("&");
-
 const ARTICLE_CARDS_PATH = [
   "/api/articles?filters[publishedAt][$notNull]=true",
-  ARTICLE_CARD_FIELDS,
-  ARTICLE_CARD_AUTHORS,
+  ...titleFields.map((field, index) => `fields[${index}]=${field}`),
   "populate[cover]=*",
+  "populate[coverMeta][fields][0]=rotation",
+  "sort=publishedAt:desc",
+  "pagination[withCount]=false",
 ].join("&");
-
-// Shared cache keys do not include the current article; fetch one extra card and
-// exclude it after reading. Rankings and author history are not limited to 240 posts.
-const LATEST_ARTICLES_PATH = `${ARTICLE_CARDS_PATH}&sort=publishedAt:desc&pagination[pageSize]=5`;
 
 const fetchArticleBySlug = cache(async (slug: string) => {
   const encodedSlug = encodeURIComponent(slug);
@@ -191,7 +187,7 @@ function ArticleImageMeta({
   if (!hasCaption && !credit) return null;
 
   return (
-    <div className={["article-media__meta", className].filter(Boolean).join(" ")}>
+    <figcaption className={["article-media__meta", className].filter(Boolean).join(" ")}>
       {hasCaption ? <p className="article-media__caption" dir="auto">{caption}</p> : null}
       {credit ? (
         <div className="article-media__credit" dir="auto">
@@ -211,37 +207,22 @@ function ArticleImageMeta({
           {credit.suffixText ? <span className="article-media__credit-extra">{credit.suffixText}</span> : null}
         </div>
       ) : null}
-    </div>
+    </figcaption>
   );
 }
 
-function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || "")
-    .join("");
-}
-
-function resolveSidebarHref(link: string | undefined, lang: ReturnType<typeof resolveLang>) {
-  if (!link?.trim()) return undefined;
-  if (/^(https?:)?\/\//i.test(link)) return link;
-
-  const normalized = link.startsWith("/") ? link : `/${link}`;
-  return withLang(normalized, lang);
-}
-
-function mergeUniqueArticles(primary: Article[], fallback: Article[], limit: number, excludedId?: number) {
-  const merged = new Map<number, Article>();
-
-  for (const article of [...primary, ...fallback]) {
-    if (!article?.id || article.id === excludedId || merged.has(article.id)) continue;
-    merged.set(article.id, article);
-    if (merged.size >= limit) break;
+function recommendations(excluded: Article[], candidates: Article[], limit: number) {
+  const seenIds = new Set(excluded.map(item => item.id));
+  const seenSlugs = new Set(excluded.map(item => item.slug));
+  const result: Article[] = [];
+  for (const story of candidates) {
+    if (!story.publishedAt || !story.title?.trim() || !story.slug || seenIds.has(story.id) || seenSlugs.has(story.slug)) continue;
+    seenIds.add(story.id);
+    seenSlugs.add(story.slug);
+    result.push(story);
+    if (result.length === limit) break;
   }
-
-  return Array.from(merged.values());
+  return result;
 }
 
 export async function generateMetadata({
@@ -326,7 +307,15 @@ export default async function ArticlePage({
   const displayDate = articleDisplayDate(item);
   const locations = articleLocations(item.locations, lang);
   const readingTime = articleReadingTime(item.readingTime, lang);
-  const authors = unwrapStrapiCollection<Author>(item.authors);
+  const [updated, styleLabel, focusLabel, topicsLabel, locationsLabel, tagsLabel, moreLabel, relatedLabel, profileLabel] = labels[lang];
+  const published = formatDisplayDate(displayDate, lang);
+  const modified = item.editorialUpdatedAt && Date.parse(item.editorialUpdatedAt) > Date.parse(item.publishedAt)
+    ? formatDisplayDate(item.editorialUpdatedAt, lang) : "";
+  const topics = unwrapStrapiCollection<NamedRelation>(item.topics)
+    .map(topic => localizeTopic(topic, lang)).filter(topic => topic.name?.trim() && topic.slug);
+  const tags = unwrapStrapiCollection<NamedRelation>(item.tags).filter(tag => tag.name?.trim());
+  const authors = unwrapStrapiCollection<Author>(item.authors).filter(author => author.name?.trim())
+    .map(author => localizeAuthor(author, lang));
   const leadAuthor = authors[0];
   const leadAuthorPhotoUrl = leadAuthor?.photo?.url
     ? getStrapiMediaUrl(leadAuthor.photo.formats?.small?.url || leadAuthor.photo.formats?.thumbnail?.url || leadAuthor.photo.url)
@@ -354,127 +343,28 @@ export default async function ArticlePage({
     articleTitle: localizedItem.title,
     imageCredits: item.imageCredits,
     bodyImages: item.bodyImages,
+    initialStyle: item.initialStyle ?? "first",
   });
-  const manualRelatedArticles = unwrapStrapiCollection<Article>(item.relatedArticles)
-    .filter((article) => article.id !== item.id)
-    .map((article) => localizeArticle(article, lang));
-
+  const readCards = (value: unknown) => unwrapStrapiCollection<Article>(value)
+    .map(article => localizeArticle(article, lang));
+  const manual = recommendations([item], readCards(item.relatedArticles), 6);
   const isAnalysisArticle = normalizeSectionSlug(item.section) === "analysis";
   const sectionFilters = getSectionAliases(item.section)
     .map((value, index) => `filters[$or][${index}][section][$eq]=${encodeURIComponent(value)}`).join("&");
-  const [commentsRes, latestRes, topRes, relatedRes, authorPostsRes, authorRes, relatedSignals] = await Promise.all([
-    strapiGet<{ data: unknown[] }>(
-      `/api/comments?filters[article][id][$eq]=${item.id}&fields[0]=content&fields[1]=authorName&fields[2]=createdAt&sort=createdAt:desc&pagination[pageSize]=50`
+  const [relatedRes, authorPostsRes, relatedSignals] = await Promise.all([
+    manual.length >= 3 || !sectionFilters ? null : strapiGet<{ data: unknown[] }>(
+      `${ARTICLE_CARDS_PATH}&${sectionFilters}&pagination[pageSize]=7`
     ),
-    strapiGet<{ data: unknown[] }>(LATEST_ARTICLES_PATH),
-    strapiGet<{ data: unknown[] }>(mostReadQuery(lang)),
-    manualRelatedArticles.length ? Promise.resolve(null) : strapiGet<{ data: unknown[] }>(
-      `${ARTICLE_CARDS_PATH}&${sectionFilters}&sort=publishedAt:desc&pagination[pageSize]=7`
-    ),
-    leadAuthor?.slug ? strapiGet<{ data: unknown[] }>(
-      `${ARTICLE_CARDS_PATH}&filters[authors][slug][$eq]=${encodeURIComponent(leadAuthor.slug)}&sort=publishedAt:desc&pagination[pageSize]=4`
-    ) : Promise.resolve(null),
-    leadAuthor?.slug
-      ? strapiGet<{ data: unknown[] }>(
-          `/api/authors?filters[slug][$eq]=${encodeURIComponent(leadAuthor.slug)}&populate=photo,socials`
-        )
-      : Promise.resolve(null),
-    isAnalysisArticle
-      ? fetchSignalsForAnalysisArticle(lang, item.id, item.slug || params.slug, 3)
-      : Promise.resolve([]),
+    leadAuthor?.id ? strapiGet<{ data: unknown[] }>(
+      `${ARTICLE_CARDS_PATH}&filters[authors][id][$eq]=${leadAuthor.id}&pagination[pageSize]=10`
+    ) : null,
+    isAnalysisArticle ? fetchSignalsForAnalysisArticle(lang, item.id, params.slug, 3) : [],
   ]);
-
-  const comments = unwrapStrapiCollection<Comment>(commentsRes?.data);
-  const readCards = (response: { data: unknown[] } | null) => unwrapStrapiCollection<Article>(response?.data)
-    .filter((article) => article.id !== item.id)
-    .map((article) => localizeArticle(article, lang));
-  const relatedArticles = (manualRelatedArticles.length
-    ? manualRelatedArticles
-    : readCards(relatedRes)
-  ).slice(0, 6);
-  const finalRelatedArticles = relatedArticles;
-  const latestSidebarItems = readCards(latestRes).slice(0, 4);
-  const rankedMostReadArticles = rankMostReadArticles(unwrapStrapiCollection<Article>(topRes?.data).map(article => localizeArticle(article, lang)));
-  const mostReadItems = rankedMostReadArticles.map(article => ({ id: article.id, title: article.title, link: article.slug ? `/a/${article.slug}` : "/archive", image: article.cover, photo: coverPlacement(article) }));
-  const authorDetail =
-    unwrapStrapiCollection<Author>(authorRes?.data)[0] ||
-    (leadAuthor?.slug ? getFallbackAuthorBySlug(leadAuthor.slug) : null) ||
-    leadAuthor;
-  const authorPosts = readCards(authorPostsRes).slice(0, 3);
-  const localizedAuthor = authorDetail ? localizeAuthor(authorDetail, lang) : null;
-
-  const authorLabel =
-    lang === "en" ? "Author" :
-    lang === "tr" ? "Yazar" :
-    lang === "fr" ? "Auteur" :
-    lang === "de" ? "Autor" :
-    lang === "es" ? "Autor" :
-    lang === "el" ? "Συντάκτης" :
-    lang === "ar" ? "الكاتب" :
-    "Autor";
-  const guestLabel =
-    lang === "en" ? "Guest" :
-    lang === "tr" ? "Misafir" :
-    lang === "fr" ? "Invite" :
-    lang === "de" ? "Gast" :
-    lang === "es" ? "Invitado" :
-    lang === "el" ? "Καλεσμένος" :
-    lang === "ar" ? "ضيف" :
-    "Gost";
-  const focusLabel =
-    lang === "en" ? "Focus" :
-    lang === "tr" ? "Odak" :
-    lang === "fr" ? "Focus" :
-    lang === "de" ? "Fokus" :
-    lang === "es" ? "Enfoque" :
-    lang === "el" ? "Εστίαση" :
-    lang === "ar" ? "التركيز" :
-    "Fokus";
-  const styleLabel =
-    lang === "en" ? "Style" :
-    lang === "tr" ? "Stil" :
-    lang === "fr" ? "Style" :
-    lang === "de" ? "Stil" :
-    lang === "es" ? "Estilo" :
-    lang === "el" ? "Ύφος" :
-    lang === "ar" ? "الأسلوب" :
-    "Stil";
-  const mostReadLabel =
-    lang === "en" ? "Most read" :
-    lang === "tr" ? "En cok okunan" :
-    lang === "fr" ? "Les plus lus" :
-    lang === "de" ? "Meistgelesen" :
-    lang === "es" ? "Lo más leído" :
-    lang === "el" ? "Τα πιο διαβασμένα" :
-    lang === "ar" ? "الأكثر قراءة" :
-    "Najčitanije";
-  const relatedLabel =
-    lang === "en" ? "Related stories" :
-    lang === "tr" ? "Benzer yazilar" :
-    lang === "fr" ? "Articles lies" :
-    lang === "de" ? "Ahnliche texte" :
-    lang === "es" ? "Textos relacionados" :
-    lang === "el" ? "Σχετικά κείμενα" :
-    lang === "ar" ? "نصوص مرتبطة" :
-    "Slični tekstovi";
-  const readNextLabel =
-    lang === "en" ? "Read next" :
-    lang === "tr" ? "Siradaki" :
-    lang === "fr" ? "Lire ensuite" :
-    lang === "de" ? "Weiterlesen" :
-    lang === "es" ? "Leer a continuación" :
-    lang === "el" ? "Διάβασε στη συνέχεια" :
-    lang === "ar" ? "اقرأ التالي" :
-    "Pročitaj sledeće";
-  const editorialDeskLabel =
-    lang === "en" ? "Avangarda editorial" :
-    lang === "tr" ? "Avangarda editor ekibi" :
-    lang === "fr" ? "Redaction Avangarda" :
-    lang === "de" ? "Avangarda Redaktion" :
-    lang === "es" ? "Redaccion Avangarda" :
-    lang === "el" ? "Σύνταξη Avangarda" :
-    lang === "ar" ? "هيئة تحرير أفانغاردا" :
-    "Redakcija Avangarda";
+  const related = recommendations([item], [...manual, ...readCards(relatedRes?.data)], Math.max(3, manual.length));
+  const more = recommendations([item, ...related], readCards(authorPostsRes?.data), 3);
+  const hasSidebar = !!leadAuthor || !!related.length;
+  const canonical = buildLocalizedUrl(`/a/${params.slug}`, getArticleCanonicalLanguage(item, lang));
+  const profile = leadAuthor?.slug ? withLang(`/author/${leadAuthor.slug}`, lang) : "";
 
   return (
     <>
@@ -496,245 +386,121 @@ export default async function ArticlePage({
           }) }} />
         ) : null}
         <ArticleViewTracker articleId={item.id} />
-        <div className={`article-shell ${articleNavigation.page}`}>
-          <div className="article-layout">
-            <div className="article-main">
-              <section className="panel article-header">
-                <div className={`article-header__links ${articleNavigation.links}`}>
-                  <a className={articleNavigation.backLink} href={withLang("/", lang)}>
-                    <span className={articleNavigation.arrow} aria-hidden="true">←</span>
-                    <span>{t.backToHome}</span>
-                  </a>
+        <article className={styles.page}>
+          <ReaderTools key={canonical} lang={lang} home={withLang("/", lang)} back={t.navHome}
+            comments={t.commentsTitle} url={canonical} title={localizedItem.title} />
+          <header>
+            <figure className={styles.opening}>
+              <div className={coverImageUrl ? styles.hero : styles.typeOnly}>
+                {coverImageUrl && <EditorialPhoto
+                  photo={coverPhoto}
+                  naturalSize={!!coverRatio && (coverRatio < 1.15 || coverRatio > 2.6)}
+                  src={coverImageUrl} alt={coverAlt}
+                  className={styles.photo}
+                  width={item.cover?.width} height={item.cover?.height}
+                  draggable={false} data-protected-media="true"
+                  data-downloadable={coverImageCredit?.downloadable ? "true" : undefined}
+                  data-watermark={coverImageCredit?.watermark ? "true" : undefined}
+                />}
+                <div className={styles.heading}>
+                  {item.section && <a href={withLang(getSectionHref(item.section), lang)} className={styles.kicker}>
+                    {getSectionLabel(item.section, lang)}
+                  </a>}
+                  <h1>{localizedItem.title}</h1>
                 </div>
+              </div>
+              {coverImageUrl && <ArticleImageMeta caption={coverCaption} credit={coverCreditDisplay} className={styles.credit} />}
+              {coverImageUrl && <AiDisclosure value={coverImageCredit?.aiData} lang={lang} />}
+            </figure>
 
-                <span className="eyebrow">{getSectionLabel(item.section, lang)}</span>
-                <h1 className="article-header__title">{localizedItem.title}</h1>
-                {localizedItem.subtitle ? <p className="article-header__subtitle">{localizedItem.subtitle}</p> : null}
-
-                <div className="article-byline">
-                  <time dateTime={displayDate}>{formatDisplayDate(displayDate, lang)}</time>
-                  <span className="article-byline__separator" aria-hidden="true">&bull;</span>
-                  <span>{authorLabel}:</span>
-                  {authors.length ? (
-                    authors.map((author) => (
-                      <a key={author.id} className="article-byline__author" href={withLang(`/author/${author.slug}`, lang)}>
-                        {author.name}
-                      </a>
-                    ))
-                  ) : (
-                    <span className="article-byline__author">{editorialDeskLabel}</span>
-                  )}
-                  {locations.length ? <span className="article-byline__locations">
-                    <span className="article-byline__separator" aria-hidden="true">&bull;</span>
-                    {locations.map((location, index) => <span key={location.key}>{index ? ", " : ""}{location.href ? <a href={location.href}>{location.name}</a> : location.name}</span>)}
-                  </span> : null}
-                  {readingTime ? <span className="article-byline__reading-time"><span className="article-byline__separator" aria-hidden="true">&bull;</span> {readingTime}</span> : null}
-                  {item.style?.trim() ? <span className="article-byline__style" aria-label={styleLabel}>{localizeArticleStyle(item.style, lang)}</span> : null}
+            <div className={styles.summary}>
+              {localizedItem.subtitle?.trim() && <p className={styles.intro}>{localizedItem.subtitle}</p>}
+              <div className={styles.facts}>
+                <div className={styles.byline}>
+                  {authors.map((author, index) => <span key={author.id}>
+                    {!index && leadAuthorPhotoUrl && <EditorialPhoto width="44" height="44" src={leadAuthorPhotoUrl} alt="" data-protected-media="true" />}
+                    {author.slug ? <a href={withLang(`/author/${author.slug}`,lang)} rel="author">{author.name}</a> : author.name}
+                  </span>)}
+                  {published && <time dateTime={displayDate}>{published}</time>}
+                  {modified && modified !== published && <span>{updated} <time dateTime={item.editorialUpdatedAt}>{modified}</time></span>}
+                  {readingTime && <strong>{readingTime}</strong>}
                 </div>
+                <AiDisclosure value={item.aiData} lang={lang} />
+                <dl>
+                  {item.style?.trim() && <div><dt>{styleLabel}</dt><dd>{localizeArticleStyle(item.style, lang)}</dd></div>}
+                  {localizedItem.focus?.trim() && <div><dt>{focusLabel}</dt><dd>{localizedItem.focus}</dd></div>}
+                  {!!topics.length && <div><dt>{topicsLabel}</dt><dd>
+                    {topics.map(topic => <a key={topic.id} href={withLang(`/topic/${topic.slug}`,lang)}>{topic.name}</a>)}
+                  </dd></div>}
+                  {!!locations.length && <div><dt>{locationsLabel}</dt><dd>
+                    {locations.map(location => location.href
+                      ? <a key={location.key} href={location.href}>{location.name}</a>
+                      : <span key={location.key}>{location.name}</span>)}
+                  </dd></div>}
+                  {!!tags.length && <div><dt>{tagsLabel}</dt><dd>
+                    {tags.map(tag => <a key={tag.id} rel="tag" href={withLang(`/search?q=${encodeURIComponent(tag.name!.trim())}#results`, lang)}>{tag.name}</a>)}
+                  </dd></div>}
+                </dl>
+              </div>
+            </div>
+          </header>
 
-                <ArticleFacts focus={localizedItem.focus} date={formatDisplayDate(displayDate, lang)} dateTime={displayDate} style={localizeArticleStyle(item.style, lang)} labels={{ focus: focusLabel, date: t.heroDate, style: styleLabel }} />
-              </section>
-
-              {item.cover?.url ? (
-                <section className="panel article-cover-panel"
-                  style={coverRatio && coverRatio <= 1 ? { maxWidth: `max(320px, min(${560 * coverRatio}px, ${74 * coverRatio}svh))` } : undefined}>
-                  <figure className="article-cover-panel__figure">
-                    <EditorialPhoto
-                      photo={coverPhoto}
-                      naturalSize
-                      src={coverImageUrl}
-                      alt={coverAlt}
-                      className="article-cover-panel__image"
-                      width={item.cover?.width}
-                      height={item.cover?.height}
-                      draggable={false}
-                      data-protected-media="true"
-                      data-downloadable={coverImageCredit?.downloadable ? "true" : undefined}
-                      data-watermark={coverImageCredit?.watermark ? "true" : undefined}
-                    />
-                    <ArticleImageMeta
-                      caption={coverCaption}
-                      credit={coverCreditDisplay}
-                      className="article-cover-panel__meta"
-                    />
-                  </figure>
-                </section>
-              ) : null}
-
-              {videoUrl ? (
-                <section className="panel video-panel">
-                  <div className="video-panel__frame">
-                    <iframe
-                      src={videoUrl}
-                      title={localizedItem.title}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
-                  </div>
-                </section>
-              ) : null}
-
-              <article className="panel article-body">
-                <div className="article-richtext" dangerouslySetInnerHTML={{ __html: articleHtml }} />
+          <div className={hasSidebar ? styles.layout : styles.solo}>
+            <div className={styles.main}>
+              {videoUrl && <div className="video-panel__frame">
+                <iframe src={videoUrl} title={localizedItem.title}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen />
+              </div>}
+              <div id="article-flow">
+                <div className={`article-richtext ${styles.prose}`} dangerouslySetInnerHTML={{ __html: articleHtml }} />
                 {cta && <footer className={ctaStyles.footer}>
-                  <a className={ctaStyles.link} href={cta.href}><span>{cta.label}</span>
-                    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M2 8h11m-5-5 5 5-5 5" /></svg>
+                  <a className={ctaStyles.link} href={cta.href}>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+                      <path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h6" />
+                    </svg>
+                    <span>{cta.label}</span>
+                    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+                      <path d="M3 13 13 3M3 3h10v10" />
+                    </svg>
                   </a>
                 </footer>}
-              </article>
+              </div>
 
               <ArticleDocuments value={item.documents} slug={params.slug} lang={lang} />
-
-              {isAnalysisArticle ? (
-                <SignalBlock
-                  lang={lang}
-                  label={t.signalLabel}
-                  title={t.articleSignalTitle}
-                  signals={relatedSignals}
-                  ctaLabel={t.signalContextCta}
-                  variant="article"
-                  currentAnalysisSlug={params.slug}
-                />
-              ) : null}
-
               {storyNote({ ...localizedItem, slug: params.slug }, lang, "article")}
-
               <ArticleRelatedGalleries value={item.relatedGalleries} lang={lang} />
-
-              {finalRelatedArticles.length ? (
-                <section className="section-block article-next">
-                  <div className="section-header">
-                    <div>
-                      <span className="eyebrow">{relatedLabel}</span>
-                      <h2 className="section-title">{readNextLabel}</h2>
-                    </div>
-                  </div>
-
-                  <div className="article-next__grid">
-                    {finalRelatedArticles.slice(0, 4).map((article) => (
-                      <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="panel article-card article-card--compact">
-                        <div>
-                          <div className="article-card__meta">
-                            <span>{getSectionLabel(article.section, lang)}</span>
-                            <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span>
-                            {getAuthorLabel(article.authors) ? <span>{getAuthorLabel(article.authors)}</span> : null}
-                          </div>
-                          <h3 className="article-card__title">{article.title}</h3>
-                          {article.subtitle ? <p className="article-card__subtitle">{article.subtitle}</p> : null}
-                        </div>
-                        <span className="button-secondary">{t.readStory}</span>
-                      </a>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-
-              <section className="panel comment-card">
-                <h3>{t.commentsTitle}</h3>
-
-                {comments.length ? (
-                  <div className="comment-list">
-                    {comments.map((comment) => (
-                      <article key={comment.id} className="comment-item">
-                        <div className="comment-item__meta">
-                          <strong>{comment.authorName?.trim() || guestLabel}</strong>
-                          {comment.createdAt ? <span>{formatDisplayDate(comment.createdAt, lang)}</span> : null}
-                        </div>
-                        <p>{comment.content}</p>
-                      </article>
-                    ))}
-                  </div>
-                ) : null}
-
-                <form action="/api/comments" method="post" className="comment-form">
-                  <input type="hidden" name="slug" value={params.slug} />
-                  <input type="hidden" name="lang" value={lang} />
-                  <input type="hidden" name="returnTo" value={withLang(`/a/${params.slug}`, lang)} />
-                  <div aria-hidden="true" className="comment-form__honeypot">
-                    <label htmlFor="comment-website">Website</label>
-                    <input id="comment-website" name="website" tabIndex={-1} autoComplete="off" />
-                  </div>
-                  <input className="field" name="authorName" placeholder={t.commentName} maxLength={80} autoComplete="name" />
-                  <input className="field" name="authorEmail" placeholder={t.commentEmail} maxLength={160} autoComplete="email" inputMode="email" />
-                  <textarea className="textarea" name="content" placeholder={t.commentPlaceholder} rows={5} maxLength={2000} />
-                  <button className="button-ghost" type="submit">{t.sendComment}</button>
-                </form>
-              </section>
+              {isAnalysisArticle && <SignalBlock lang={lang} label={t.signalLabel} title={t.articleSignalTitle}
+                signals={relatedSignals} ctaLabel={t.signalContextCta} variant="article" currentAnalysisSlug={params.slug} />}
             </div>
 
-            <aside className="article-sidebar">
-              {mostReadItems.length ? (
-                <section className="panel article-sidebar__panel">
-                  <div className="homepage-sidebar__heading">
-                    <span className="eyebrow">{mostReadLabel}</span>
-                  </div>
-                  <MostReadList items={mostReadItems} lang={lang} />
-                </section>
-              ) : null}
-
-              {finalRelatedArticles.length ? (
-                <section className="panel article-sidebar__panel">
-                  <div className="homepage-sidebar__heading">
-                    <span className="eyebrow">{relatedLabel}</span>
-                  </div>
-                  <div className="article-sidebar__list">
-                    {finalRelatedArticles.slice(0, 3).map((article) => (
-                      <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="article-sidebar__link">
-                        <div>
-                          <strong>{article.title}</strong>
-                          <p>{formatDisplayDate(articleDisplayDate(article), lang)}</p>
-                        </div>
-                      </a>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-
-              {leadAuthor ? (
-                <section className="panel article-sidebar__panel article-sidebar__panel--author">
-                  <div className="homepage-sidebar__heading">
-                    <span className="eyebrow">{authorLabel}</span>
-                  </div>
-
-                  <div className="article-sidebar__author">
-                    {leadAuthorPhotoUrl ? (
-                      <img
-                        src={leadAuthorPhotoUrl}
-                        alt={leadAuthor.name}
-                        className="article-sidebar__author-photo"
-                        draggable={false}
-                        data-protected-media="true"
-                      />
-                    ) : (
-                      <span className="article-sidebar__initials">{getInitials(leadAuthor.name)}</span>
-                    )}
-                    <div className="article-sidebar__author-copy">
-                      <a href={withLang(`/author/${leadAuthor.slug}`, lang)} className="article-sidebar__author-name">
-                        {leadAuthor.name}
-                      </a>
-                      {localizedAuthor?.bio ? <p>{localizedAuthor.bio}</p> : null}
-                    </div>
-                  </div>
-
-                  {authorPosts.length ? (
-                    <div className="article-sidebar__list">
-                      {authorPosts.map((article) => (
-                        <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="article-sidebar__link">
-                          <div>
-                            <strong>{article.title}</strong>
-                            <p>{formatDisplayDate(articleDisplayDate(article), lang)}</p>
-                          </div>
-                        </a>
-                      ))}
-                    </div>
-                  ) : null}
-                </section>
-              ) : null}
-            </aside>
+            {hasSidebar && <aside className={styles.context}>
+              {leadAuthor && <section className={styles.author}>
+                {leadAuthorPhotoUrl && <EditorialPhoto src={leadAuthorPhotoUrl} alt={leadAuthor.name}
+                  loading="lazy" draggable={false} data-protected-media="true" />}
+                <h2>{profile ? <a href={profile}>{leadAuthor.name}</a> : leadAuthor.name}</h2>
+                {leadAuthor.bio && <p>{leadAuthor.bio}</p>}
+                {profile && <a href={profile} className={styles.profile}>{profileLabel} <span aria-hidden="true">↗</span></a>}
+              </section>}
+              {!!more.length && <details className={styles.more}>
+                <summary>{moreLabel}</summary>
+                {more.map(post => <a href={withLang(`/a/${post.slug}`, lang)} key={post.id}>{post.title}</a>)}
+              </details>}
+              {!!related.length && <section className={styles.related}>
+                <h2 className={styles.kicker}>{relatedLabel}</h2>
+                {related.map(post => <a key={post.id} href={withLang(`/a/${post.slug}`, lang)}>
+                  {post.cover?.url && <EditorialPhoto photo={coverPlacement(post)} frameRatio={1.65}
+                    src={getStrapiMediaUrl(post.cover.formats?.medium?.url || post.cover.url)} alt=""
+                    loading="lazy" draggable={false} data-protected-media="true" />}
+                  <small>{formatDisplayDate(articleDisplayDate(post), lang)}</small>
+                  <h3>{post.title} <span aria-hidden="true">↗</span></h3>
+                </a>)}
+              </section>}
+            </aside>}
           </div>
-        </div>
+          <ArticleComments articleId={item.id} slug={params.slug} lang={lang} closed={item.commentsClosed} />
+        </article>
       </main>
-
       <SiteFooter lang={lang} t={t} />
     </>
   );

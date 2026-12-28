@@ -41,6 +41,8 @@ export function SignalBlock({
         id: signal.id,
         topic,
         title: signal.title,
+        aiData: signal.aiData,
+        period: signal.numberDisplay?.period,
         region: signal.region,
         year: signal.date?.match(/^\d{4}/)?.[0],
         date: formatDisplayDate(signal.date, lang),

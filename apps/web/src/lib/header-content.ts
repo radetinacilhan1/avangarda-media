@@ -8,6 +8,8 @@ import { isDemoContentEnabled } from "@/lib/runtime-content";
 import { getStrapiMediaUrl, strapiGet, unwrapStrapiSingle } from "@/lib/strapi";
 
 type EditorialSignalRecord = {
+  aiData?: unknown;
+  emphasis?: unknown;
   label?: string;
   label_en?: string;
   label_tr?: string;

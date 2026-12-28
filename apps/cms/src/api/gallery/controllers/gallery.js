@@ -1,5 +1,7 @@
 "use strict";
 
+const { findLiveItem } = require("../../../public-live-item");
+
 const sanitizeQuery = (ctx) => {
   const query = { ...ctx.query };
   delete query.publicationState;
@@ -31,10 +33,8 @@ module.exports = {
   async publicFindOne(ctx) {
     const { id } = ctx.params;
     const query = sanitizeQuery(ctx);
-    const data = await strapi.entityService.findOne("api::gallery.gallery", id, {
-      ...query,
-      publicationState: "live",
-    });
+    const data = await findLiveItem(strapi.entityService, "api::gallery.gallery", id, query);
+    if (!data) return ctx.notFound();
 
     ctx.body = {
       data,

@@ -1,36 +1,89 @@
-.strip {
-  --live-strip-thumbnail-size: 28px;
+.strip.strip {
+  --yellow: #ffd02b;
+  --highlight: var(--yellow);
+  display: block;
+  container-type: inline-size;
+  border: none;
+  border-block: 1px solid var(--line);
+  border-radius: 0;
+  margin-bottom: clamp(19px, 2.2vw, 28px);
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  font-family: var(--av-sans, sans-serif);
 }
-
-.story {
-  display: inline-flex;
+:global(html[data-theme="light"]) .strip.strip {
+  --highlight: #805200;
+  background: transparent;
+  box-shadow: none;
+}
+.bar, .label, .wave, .row.row, .row :global(.live-strip__group), .buttons, .link {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  min-inline-size: 0;
 }
-
-.thumbnail {
-  position: relative;
-  align-self: stretch;
-  flex: 0 0 var(--live-strip-thumbnail-size);
-  inline-size: var(--live-strip-thumbnail-size);
+.bar { gap: 1.9cqw; min-height: 63px; padding: 6px 0; }
+.label {
+  gap: 11px;
+  letter-spacing: .07em;
+  color: var(--highlight);
+  font-size: 1rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding-inline-end: 1.85cqw;
+  border-inline-end: 1px solid var(--line);
 }
-
-/* The photograph fits inside the existing pill padding without increasing
-   its line box. Its reserved inline size is identical in both repeated groups. */
-.image {
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: 0;
-  transform: translateY(-50%);
-  inline-size: var(--live-strip-thumbnail-size);
-  block-size: var(--live-strip-thumbnail-size);
-  border-radius: 50%;
-  object-fit: cover;
+.wave { gap: 2px; }
+.wave i { display: block; width: 2px; background: currentColor; animation: pulse .7s ease infinite alternate; }
+@keyframes pulse { to { transform: scaleY(.34); } }
+.strip[data-paused="true"] i { animation-play-state: paused; }
+.window { min-width: 0; flex: 1; overflow: clip; position: relative; }
+.row.row { animation: none; width: max-content; transform: none; }
+.strip .row.row, .strip .row :global(.live-strip__group) { direction: inherit; gap: 0; padding: 0; }
+.link {
+  gap: .65rem;
+  font-weight: 700;
+  font-size: clamp(1rem, 1.67cqw, 1.375rem);
+  line-height: 1.25;
+  letter-spacing: -.035em;
+  text-decoration: none;
+  white-space: nowrap;
+  min-height: 46px;
+  padding-inline-end: .875rem;
 }
-
-@media (max-width: 720px) {
-  .strip {
-    --live-strip-thumbnail-size: 24px;
-  }
+.link::after { content: ""; height: 6px; width: 6px; border-radius: 50%; background: var(--highlight); margin-inline-start: .15rem; }
+.link b, .list b { font: 400 .8125rem var(--av-mono, monospace); color: var(--highlight); text-transform: uppercase; }
+.thumbnail { width: 28px; height: 28px; position: relative; }
+.image { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.buttons { gap: 3px; margin-inline-start: auto; }
+.buttons button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-height: 42px;
+  color: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
+.buttons button:hover, .link:hover, .list a:hover { color: var(--highlight); }
+.buttons svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.buttons [aria-expanded="true"] svg { transform: rotate(180deg); }
+.buttons:dir(rtl) button:is(:first-child,:nth-child(3)) svg { transform: scaleX(-1); }
+.strip:dir(rtl) * { letter-spacing: normal; }
+.list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin: 0; padding: 12px 0; list-style: none; border-top: 1px solid var(--line); }
+.list a { display: block; font-size: 1.05rem; font-weight: bold; padding: 10px 0; overflow-wrap: anywhere; text-decoration: none; }
+.list b { margin-inline-end: .5rem; }
+.strip :is(a,button):focus-visible { outline: 2px solid var(--highlight); outline-offset: -2px; }
+@container (max-width: 740px) {
+  .bar { flex-wrap: wrap; gap: 2px 9px; padding: 9px 0; }
+  .buttons { gap: 0; }
+  .window { order: 3; flex: 1 0 100%; }
+  .link { font-size: 1.0625rem; min-height: 40px; padding-inline-end: .72rem; gap: .5rem; }
+  .label { gap: 7px; font-size: .8125rem; border: 0; padding: 0; }
+  .link b { font-size: .75rem; }
+  .thumbnail { width: 24px; height: 24px; }
+  .list { grid-template-columns: 1fr; }
+  .list a { font-size: .95rem; }
+}
+@media (prefers-reduced-motion: reduce) { .wave i { animation: none; } }

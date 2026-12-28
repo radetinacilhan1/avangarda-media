@@ -14,6 +14,7 @@ export type LegalCatalogueCard = {
   shortDescription: string;
   resourceType: LegalResourceItem["type"];
   typeLabel: string;
+  areaLabel: string;
   frameworkLabel: string;
   href: string;
 };
@@ -152,6 +153,7 @@ export function buildLegalCatalogue(
     items: matched.slice(offset, offset + LEGAL_CATALOGUE_PAGE_SIZE).map((resource) => ({
       id: String(resource.id), slug: resource.slug, title: resource.title, shortDescription: resource.shortDescription,
       resourceType: resource.type, typeLabel: labels.types[resource.type] || resource.type,
+      areaLabel: resource.legalArea || "",
       frameworkLabel: labels.frameworks[resource.countryOrFramework] || resource.countryOrFramework,
       href: `/${lang}/pravni-kompas/${encodeURIComponent(resource.slug)}`,
     })),

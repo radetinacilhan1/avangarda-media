@@ -7,7 +7,10 @@ import type { GalleryImageItem, GalleryUiCopy } from "@/lib/galleries";
 import { EditorialPhoto } from "@/components/editorial-photo";
 import styles from "./gallery-lightbox.module.css";
 
-type GalleryLightboxProps = { images: GalleryImageItem[]; copy: GalleryUiCopy };
+import type { Lang } from "@/lib/i18n";
+import { AiDisclosure } from "@/components/editorial-details";
+
+type GalleryLightboxProps = { images: GalleryImageItem[]; copy: GalleryUiCopy; lang?: Lang };
 type TouchOrigin = { x: number; y: number; identifier: number };
 
 function ImageCredit({ image }: { image: GalleryImageItem }) {
@@ -22,7 +25,7 @@ function ImageCredit({ image }: { image: GalleryImageItem }) {
   </div>;
 }
 
-export function GalleryLightbox({ images, copy }: GalleryLightboxProps) {
+export function GalleryLightbox({ images, copy, lang = "sr" }: GalleryLightboxProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -63,6 +66,12 @@ export function GalleryLightbox({ images, copy }: GalleryLightboxProps) {
 
   useEffect(() => {
     if (captionRef.current) captionRef.current.scrollTop = 0;
+    // A credit link or disclosure may disappear on the next image. Keep
+    // keyboard navigation inside the modal even when that node is removed.
+    const dialog = dialogRef.current;
+    if (dialog?.open && !dialog.contains(document.activeElement)) {
+      closeRef.current?.focus({ preventScroll: true });
+    }
     touchOrigin.current = null;
   }, [activeIndex]);
 
@@ -73,9 +82,12 @@ export function GalleryLightbox({ images, copy }: GalleryLightboxProps) {
         <button type="button" className={styles.imageButton} onClick={event => { openerRef.current = event.currentTarget; setActiveIndex(index); }} aria-label={`${copy.openImage}: ${image.alt}`} aria-haspopup="dialog">
           <EditorialPhoto photo={image} src={image.src} alt={image.alt} className={styles.preview} width={image.width} height={image.height} loading={index < 3 ? "eager" : "lazy"} decoding="async" draggable={false} data-protected-media="true" data-downloadable={image.downloadable ? "true" : undefined} data-watermark={image.watermark ? "true" : undefined} />
         </button>
-        {image.caption || image.creditDisplay ? <figcaption className={styles.meta}>
+        {image.caption || image.creditDisplay || image.credit?.aiData ? <figcaption className={styles.meta}>
           <div>{image.caption ? <p className={`article-media__caption ${styles.caption}`} dir="auto">{image.caption}</p> : null}</div>
-          <ImageCredit image={image} />
+          <div>
+            <ImageCredit image={image} />
+            <AiDisclosure lang={lang} value={image.credit?.aiData} />
+          </div>
         </figcaption> : null}
       </figure>)}
     </div>
@@ -131,9 +143,10 @@ export function GalleryLightbox({ images, copy }: GalleryLightboxProps) {
           >
             <EditorialPhoto photo={activeImage} src={activeImage.src} alt={activeImage.alt} className={styles.image} width={activeImage.width} height={activeImage.height} draggable={false} data-protected-media="true" data-downloadable={activeImage.downloadable ? "true" : undefined} data-watermark={activeImage.watermark ? "true" : undefined} />
           </div>
-          {activeImage.caption || activeImage.creditDisplay ? <figcaption ref={captionRef} className={styles.lightboxCaption} tabIndex={0}>
+          {activeImage.caption || activeImage.creditDisplay || activeImage.credit?.aiData ? <figcaption ref={captionRef} className={styles.lightboxCaption} tabIndex={0}>
             {activeImage.caption ? <p className={`article-media__caption ${styles.caption}`} dir="auto">{activeImage.caption}</p> : null}
             <ImageCredit image={activeImage} />
+            <AiDisclosure key={activeIndex} lang={lang} value={activeImage.credit?.aiData} />
           </figcaption> : null}
         </figure>
       </div>

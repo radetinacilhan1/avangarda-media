@@ -8,6 +8,15 @@ module.exports = {
   beforeCreate: validateArticleDocuments,
   async beforeUpdate(event) {
     await validateArticleDocuments(event);
+    // Legacy updatedAt also recorded reader visits. Do not infer publication
+    // history from it, or treat moderation/ranking changes as text edits.
+    const data = event.params?.data;
+    if (data) {
+      delete data.editorialUpdatedAt;
+      if (Object.keys(data).some(key => /^(?:title|subtitle|content|focus)(?:_(?:en|tr|de|fr|es|el|ar))?$/.test(key))) {
+        data.editorialUpdatedAt = new Date().toISOString();
+      }
+    }
     return captureRevalidationContext(UID, event);
   },
   beforeDelete(event) {

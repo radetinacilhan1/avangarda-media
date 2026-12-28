@@ -120,6 +120,10 @@
       "target": "api::article.article",
       "inversedBy": "relatedGalleries"
     },
+    "aiData": {
+      "type": "customField",
+      "customField": "global::ai-disclosure"
+    },
     "images": {
       "type": "component",
       "repeatable": true,

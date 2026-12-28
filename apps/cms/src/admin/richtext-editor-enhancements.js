@@ -76,6 +76,8 @@ function renderInline(value) {
   const fragments = [];
   const keep = (html) => `AVANGARDAFRAGMENT${fragments.push(html) - 1}TOKEN`;
   return escapeHtml(value)
+    .replace(/&lt;mark data-tone=&quot;(line|yellow|both)&quot;&gt;([\s\S]*?)&lt;\/mark&gt;/g, '<mark data-tone="$1">$2</mark>')
+    .replace(/&lt;cite(?: data-source-only=&quot;true&quot;)?&gt;([\s\S]*?)&lt;\/cite&gt;/g, "<cite>$1</cite>")
     .replace(/`([^`]+)`/g, (_match, code) => keep(`<code>${code}</code>`))
     .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (_match, alt, url, caption) => {
       if (!/^(?:https?:\/\/|\/)/i.test(url) || /&(?:quot|#39);/i.test(url)) {
@@ -145,7 +147,7 @@ function renderPreview(source) {
         quote.push(lines[index].replace(/^>\s?/, ""));
         index += 1;
       }
-      output.push(`<blockquote>${renderInline(quote.join(" "))}</blockquote>`);
+      output.push("<blockquote>" + quote.map(renderInline).join("<br>") + "</blockquote>");
       continue;
     }
 
@@ -296,6 +298,106 @@ function insertVideo(editor) {
   dialog.showModal();
 }
 
+const emphasisActions = [["line","Podvuci"], ["yellow","Žuta slova"], ["both","Oba stila"], ["none","Ukloni"]];
+
+// Only touch the selected occurrence. Recognize our own wrappers when the
+// selection is the marked word rather than the markup around it.
+function emphasizedRange(value, from, to, kind) {
+  const before = value.slice(0,from).match(/<mark data-tone="(?:line|yellow|both)">$/);
+  const after = value.slice(to).startsWith("</mark>");
+  if (before && after) { from-=before[0].length; to+=7; }
+  const plain = value.slice(from,to).replace(/<mark data-tone="(?:line|yellow|both)">|<\/mark>/g,"");
+  const marked = kind==="none" ? plain : plain.split(/(\n+)/).map(line=>
+    line.trim() ? '<mark data-tone="'+kind+'">'+line+"</mark>" : line).join("");
+  return {from,to,marked};
+}
+
+function articleEmphasis(editor, kind) {
+  if (!editor?.getSelection()) return;
+  const range=emphasizedRange(editor.getValue(), editor.indexFromPos(editor.getCursor("from")),
+    editor.indexFromPos(editor.getCursor("to")),kind);
+  editor.setSelection(editor.posFromIndex(range.from),editor.posFromIndex(range.to));
+  editor.replaceSelection(range.marked,"around");
+  editor.focus();
+}
+
+function insertPullQuote(editor) {
+  if (!editor || document.querySelector("[data-avangarda-video-dialog]")) return;
+  const first=editor.getCursor("from").line;
+  let start=first, end=first;
+  const isQuote=line=>/^>/.test(editor.getLine(line)||"");
+  const editing=isQuote(first);
+  if (editing) {
+    while(start>0 && isQuote(start-1)) start--;
+    while(end<editor.lastLine() && isQuote(end+1)) end++;
+  }
+  const lines=editing ? editor.getRange({line:start,ch:0},{line:end,ch:editor.getLine(end).length})
+    .split("\n").map(line=>line.replace(/^> ?/,"")) : [];
+  const citation=lines[lines.length-1]?.match(/^<cite( data-source-only="true")?>(.*?)<\/cite>$/);
+  if(citation) lines.pop();
+  const dialog=document.createElement("dialog");
+  dialog.setAttribute("data-avangarda-video-dialog","true");
+  dialog.setAttribute("data-pullquote","");
+  dialog.setAttribute("aria-label","Izdvojeni citat");
+  dialog.innerHTML='<form><h2>Izdvojeni citat</h2><label>Tekst citata<textarea name="quote" rows="5" required dir="auto"></textarea></label><div data-marks></div><label>Potpis ili sagovornik<input name="speaker" maxlength="220" /></label><label>Izvor<input name="credit" maxlength="220" /></label><label>Adresa izvora<input name="url" type="url" placeholder="https://" /></label><p role="alert" hidden>Proverite tekst citata i adresu izvora (https ili http).</p><blockquote dir="auto"></blockquote><div><button type="button" data-remove>Ukloni citat</button><button type="button" data-cancel>Otkaži</button><button type="submit">Sačuvaj citat</button></div></form>';
+  const form=dialog.querySelector("form");
+  const {quote,speaker,credit,url}=form.elements;
+  const decode=s=>s.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,"&");
+  quote.value=editing?lines.join("\n").trim():editor.getSelection();
+  if(citation) {
+    const [name="",source=""]=citation[1] ? ["",citation[2]] : citation[2].split(" • ");
+    const link=source.match(/^\[(.*?)\]\((\S+)\)$/);
+    speaker.value=decode(name);
+    credit.value=decode(link ? link[1] : source);
+    url.value=link?.[2]||"";
+  }
+  const preview=()=>{
+    const sample=dialog.querySelector("blockquote");
+    sample.innerHTML=quote.value.split("\n").map(renderInline).join("<br>");
+    const footer=document.createElement("cite");
+    footer.textContent=[speaker.value,credit.value||url.value].filter(Boolean).join(" • ");
+    sample.append(footer);
+  };
+  form.addEventListener("input",preview);
+  for (const [kind,label] of emphasisActions) {
+    const button=createActionButton({label,title:label,onClick:()=>{
+      if(quote.selectionStart===quote.selectionEnd)return;
+      const {from,to,marked}=emphasizedRange(quote.value,quote.selectionStart,quote.selectionEnd,kind);
+      quote.setRangeText(marked,from,to,"select");
+      quote.focus();
+      preview();
+    }});
+    button.addEventListener("mousedown",event=>event.preventDefault());
+    dialog.querySelector("[data-marks]").append(button);
+  }
+  const remove=dialog.querySelector("[data-remove]");
+  remove.hidden=!editing;
+  const replace=block=>editor.replaceRange(block,{line:start,ch:0},{line:end,ch:editor.getLine(end).length});
+  remove.onclick=()=>{replace("");dialog.close();};
+  dialog.querySelector("[data-cancel]").onclick=()=>dialog.close();
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const text=quote.value.trim();
+    const href=url.value.trim();
+    if(!text.replace(/<[^>]+>/g,"").trim() || (href && !/^https?:\/\/[^\s<>"()]+$/i.test(href))) {
+      dialog.querySelector('[role="alert"]').hidden=false;
+      return;
+    }
+    const source=escapeHtml(credit.value.trim()||href);
+    const name=escapeHtml(speaker.value.trim());
+    const signature=[name,href?"["+source+"]("+href+")":source].filter(Boolean).join(" • ");
+    const cite=name?"<cite>":'<cite data-source-only="true">';
+    const block=(text+(signature?"\n\n"+cite+signature+"</cite>":"")).split("\n").map(s=>"> "+s).join("\n");
+    if(editing)replace(block);
+    else insertBlock(editor,block);
+    dialog.close();
+  };
+  dialog.onclose=()=>{dialog.remove();editor.focus();};
+  document.body.append(dialog);
+  preview();
+  dialog.showModal();
+}
+
 function runHistoryCommand(editor, command) {
   // Strapi 4 calls setValue(value) on blur, which clears the redo stack.
   // Focus first so its controlled-value effect leaves CodeMirror history intact.
@@ -350,6 +452,8 @@ function enhanceToolbar(toolbar) {
     ["Inline code", "Označi kao inline code", () => wrapSelection(editor, "`", "`", "kod")],
     ["Code block", "Dodaj blok koda", () => wrapSelection(editor, "```\n", "\n```", "kod")],
     ["Video", "Dodaj Media Library, YouTube ili Vimeo video bez autoplay-a", () => insertVideo(editor)],
+    ["Izdvojeni citat", "Dodaj ili uredi izdvojeni citat na mestu kursora", () => insertPullQuote(editor)],
+    ...emphasisActions.map(([kind,label])=>[label,label+" naglasak u označenom tekstu",()=>articleEmphasis(editor,kind)]),
     ["Linija", "Dodaj horizontalnu liniju", () => insertBlock(editor, "---")],
     ["Poništi", "Undo (Ctrl+Z)", () => runHistoryCommand(editor, "undo")],
     ["Ponovi", "Redo (Ctrl+Y)", () => runHistoryCommand(editor, "redo")],

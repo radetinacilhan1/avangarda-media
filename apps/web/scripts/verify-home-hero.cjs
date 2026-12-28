@@ -44,6 +44,7 @@ function mount(dir = "ltr") {
   class IntersectionObserver { constructor(fn) { intersection = fn; } observe() {} disconnect() {} }
   const imported = name => name === "react" ? react : name === "react/jsx-runtime" ? { jsx, jsxs: jsx }
     : name === "@/components/editorial-photo" ? require("./photo-fixture.cjs")
+    : name === "@/components/home-video" ? { useHomeVideo: (_, lang, title, id, poster) => ({ manual: false, poster }) }
     : name.endsWith(".css") ? { default: new Proxy({}, { get: (_target, key) => key }) }
     : name.endsWith("article-facts") ? { ArticleFacts: "ArticleFacts" }
     : name.endsWith("chevron-icon") ? { ChevronIcon: "ChevronIcon" }

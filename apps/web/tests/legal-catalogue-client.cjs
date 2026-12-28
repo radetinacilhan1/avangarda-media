@@ -162,6 +162,17 @@ async function run() {
   assert.equal(new URL(pendingRequests.at(-1).url, location).searchParams.get('q'), 'Law 2', 'Typing after a debounce pause continues a multi-word query');
   response(pendingRequests.at(-1), catalogue.buildLegalCatalogue(records, 'en', { ...empty, q: 'Law 2' }, labels));
   await settle(); render();
+  assert.deepEqual(history.at(-1), ['replace','/en/pravni-kompas?q=Law+2'], 'Subsequent letters do not fill browser history');
+  input().props.onCompositionStart();
+  input().props.onChange({target:{value:'L'}}); render();
+  assert.equal(timers.size,0,'Do not request intermediate IME input');
+  input().props.onCompositionEnd({currentTarget:{value:'Law'}});
+  assert.equal(timers.size,1); flushTimers();
+  response(pendingRequests.at(-1),catalogue.buildLegalCatalogue(records,'en',{ ...empty,q:'Law' },labels));
+  await settle(); render();
+  const allTab = find(node=>node.type==='button' && node.props['aria-pressed']===true);
+  allTab.props.onClick();
+  assert.equal(new URL(pendingRequests.at(-1).url,location).searchParams.get('q'),'Law','Type tab retains text');
 
   location = new URL('https://avangarda.media/en/pravni-kompas?type=law'); listeners.get('popstate')();
   response(pendingRequests.at(-1), catalogue.buildLegalCatalogue(records, 'en', { ...empty, type: 'law' }, labels));

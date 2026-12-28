@@ -1,4 +1,4 @@
-import { IntroMotifs } from "@/components/intro-motifs";
+import styles from "@/components/legal-catalogue.module.css";
 import { LegalCatalogue } from "@/components/legal-catalogue";
 import { buildLegalCatalogue, readLegalCatalogueState } from "@/lib/legal-catalogue";
 import { getLegalCatalogueCopy, getLegalCatalogueLabels } from "@/lib/legal-catalogue-copy";
@@ -41,6 +41,10 @@ export default async function LegalCompassPage({
   const lang = resolveLang(searchParams.lang);
   const t = getDictionary(lang);
   const copy = getHumanRightsCopy(lang);
+  const documents = {
+    sr:"Svi dokumenti", en:"All documents", tr:"Tüm belgeler", de:"Alle Dokumente", fr:"Tous les documents",
+    es:"Todos los documentos", el:"Όλα τα έγγραφα", ar:"كل الوثائق"
+  }[lang];
 
   const [resources, rights] = await Promise.all([
     fetchLegalResources(lang),
@@ -65,30 +69,38 @@ export default async function LegalCompassPage({
     <>
       <SiteHeader lang={lang} currentPath="/pravni-kompas" activeNav="archive" />
 
-      <main className="site-main">
-        <div className="page-shell page-shell--resource-hub">
-          <section className="panel subpage-hero resource-hub__hero legal-compass-intro has-intro-motifs">
-            <IntroMotifs kind="legal" />
-            <h1 className="subpage-hero__title">{copy.legalCompassLabel}</h1>
-            <p className="subpage-hero__copy">{copy.legalCompassSectionCopy}</p>
-          </section>
-
-          <section className="panel resource-hub__notice">
-            <span className="eyebrow">{copy.disclaimerCompact}</span>
-            <p>{copy.disclaimer}</p>
-          </section>
-
-          <section className="resource-hub__section">
-            <div className="section-header">
-              <div>
-                <h2 className="section-title">{copy.searchResourcesLabel}</h2>
-              </div>
+      <main className={styles.library}>
+        <div className="page-shell">
+          <header className={styles.intro}>
+            <div>
+              <div className={styles.kicker}>Avangarda / {{
+                sr:"Biblioteka", en:"Library", fr:"Bibliothèque", de:"Bibliothek", tr:"Kütüphane",
+                es:"Biblioteca", el:"Βιβλιοθήκη", ar:"المكتبة"
+              }[lang]} <span>{catalogue.facets.type.map(option=>option.label).join(" · ")}</span></div>
+              <h1><span>{copy.legalCompassLabel}.</span></h1>
+              <p className={styles.hidden}>{copy.legalCompassSectionCopy}</p>
             </div>
-
-            <LegalCatalogue lang={lang} initial={catalogue} copy={catalogueUiCopy} catalogueCopy={getLegalCatalogueCopy(lang)} />
-          </section>
-
-          <section className="resource-hub__section">
+            <svg viewBox="0 0 240 240" aria-hidden="true" className={styles.compass}>
+              <g stroke="currentColor" strokeWidth="0.9" fill="none">
+                <circle cx="120" cy="120" r="90"/>
+                <path d="M0 120H240M120 0V240"/>
+                {Array.from({length:72},(_,i)=><path key={i} strokeWidth={i%6 ? 1 : 1.7}
+                  transform={`rotate(${i*5} 120 120)`} d={i%6 ? "M120 7V14" : "M120 7V22"}/>)}
+              </g>
+              <g className={styles.needle}>
+                <path fill="currentColor" d="M137 180 182 64 218 85Z"/>
+                <path fill="#ffd02b" stroke="currentColor" strokeWidth="1.6" d="M182 65 252 -18 216 85Z"/>
+                <circle cx="199" cy="75" r="8.5" stroke="currentColor" strokeWidth="2" fill="#f2efe5"/>
+              </g>
+            </svg>
+            <nav>
+              <a href="#documents">{documents} <span>{resources.length}</span> ﹀</a>
+              <a href="#rights">{copy.rightsCatalogTitle} <span>{rights.length}</span> ﹀</a>
+            </nav>
+          </header>
+          <LegalCatalogue lang={lang} initial={catalogue} copy={catalogueUiCopy} catalogueCopy={getLegalCatalogueCopy(lang)}
+            documents={documents} disclaimer={copy.disclaimer} notice={copy.disclaimerCompact}/>
+          <section id="rights" className={styles.rights}>
             <div className="section-header">
               <div>
                 <span className="eyebrow">{copy.humanRightsLabel}</span>

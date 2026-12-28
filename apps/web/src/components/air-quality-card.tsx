@@ -12,7 +12,8 @@ import {
   type AirQualitySnapshot,
   type AirQualityStatus
 } from "@/lib/air-quality";
-import type { Lang } from "@/lib/i18n";
+import { withLang, type Lang } from "@/lib/i18n";
+import s from "./air-feature.module.css";
 import { normalizeSerbianLatin, normalizeSerbianLatinDeep } from "@/lib/serbian-latin";
 
 type AirQualityCardProps = {
@@ -240,6 +241,7 @@ export function AirQualityCard({
 }: AirQualityCardProps) {
   const copy = lang === "sr" ? normalizeSerbianLatinDeep(AIR_QUALITY_COPY[lang]) : AIR_QUALITY_COPY[lang];
   const selectId = useId();
+  const [hour, setHour] = useState(-1);
   const [selectedCityId, setSelectedCityId] = useState<AirQualityCityId>(defaultCityId);
   const [snapshot, setSnapshot] = useState<AirQualitySnapshot | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -315,30 +317,12 @@ export function AirQualityCard({
         ? copy.noData
         : `${copy.city}: ${selectedCityLabel}`;
 
-  return (
-    <section
-      className={
-        variant === "feature"
-          ? "panel homepage-sidebar__panel homepage-sidebar__panel--air-quality air-quality-card air-quality-card--feature"
-          : "panel homepage-sidebar__panel homepage-sidebar__panel--air-quality air-quality-card"
-      }
-    >
-      <div className="homepage-sidebar__heading homepage-sidebar__air-quality-heading">
-        <div>
-          <span className="eyebrow">{copy.eyebrow}</span>
-          <h3 className="homepage-sidebar__air-quality-title">{copy.title}</h3>
-          {variant === "feature" ? (
-            <p className="homepage-sidebar__air-quality-intro">{copy.deck}</p>
-          ) : null}
-        </div>
-
-        <label className="homepage-sidebar__air-quality-field" htmlFor={selectId}>
-          <span className="homepage-sidebar__air-quality-label">{copy.city}</span>
-          <select
+  const locationSelector = (
+    <select
             id={selectId}
-            className="homepage-sidebar__air-quality-select"
+            className={variant === "feature" ? s.select : "homepage-sidebar__air-quality-select"}
             value={selectedCityId}
-            onChange={(event) => setSelectedCityId(event.target.value)}
+            onChange={(event) => { setHour(-1); setSelectedCityId(event.target.value); }}
           >
             {airQualityCountryGroups.map((country) => (
               <optgroup
@@ -353,6 +337,73 @@ export function AirQualityCard({
               </optgroup>
             ))}
           </select>
+  );
+
+  if (variant === "feature") {
+    const hours = activeSnapshot?.hourly ?? [];
+    const index = hour < 0 || hour >= hours.length ? hours.length - 1 : hour;
+    const peak = Math.max(1, ...hours.map(reading => reading.aqi));
+    const date = hours[index] && formatMeasuredAt(hours[index].time, lang);
+    const rights = {
+      sr: "Zagađenje i tvoja prava", en: "Pollution and your rights", es: "Contaminación y tus derechos",
+      fr: "Pollution et droits", tr: "Kirlilik ve hakların", de: "Umweltverschmutzung und deine Rechte",
+      el: "Ρύπανση και δικαιώματα", ar: "التلوث وحقوقك"
+    };
+    return (
+      <section className={s.feature} aria-labelledby={selectId + "-title"}>
+        <div className={s.readings}>
+          <div>
+            <span className={s.label}>{copy.eyebrow}</span>
+            <h2 id={selectId + "-title"}>{copy.title}</h2>
+            <label className={s.place} htmlFor={selectId}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="3"/>
+              </svg>
+              <span className="sr-only">{copy.city}</span>
+              {locationSelector}
+            </label>
+          </div>
+          <div className={s.current} aria-live="polite">
+            <div><strong>{isPendingCity ? "…" : formatAqiValue(activeSnapshot?.aqi ?? null, lang)}</strong>
+              <div><bdi>EU AQI</bdi><br/>{statusLabel}</div>
+            </div>
+            {isAvailable && <meter min="0" max={Math.max(100,progress,activeSnapshot?.aqi ?? 0)} value={activeSnapshot?.aqi ?? 0} aria-label="EU AQI"/>}
+            <small>{detailCopy}{isAvailable ? " µg/m³" : ""}</small>
+          </div>
+          {hours.length > 0 && <div className={s.history}>
+            <div><span>{date}</span><bdi>{formatAqiValue(hours[index].aqi,lang)} AQI</bdi></div>
+            <div dir="ltr" className={s.chart}>
+              {hours.map(({time,aqi},i) => <span key={time + i} aria-hidden="true" data-active={i===index} style={{height: Math.max(3,100*aqi/peak)+"%"}}/>)}
+              <input type="range" aria-label={selectedCityLabel + " · AQI"} min={0} max={hours.length-1}
+                value={index} aria-valuetext={date + " · " + hours[index].aqi + " AQI"}
+                onChange={event=>setHour(event.target.valueAsNumber)}/>
+            </div>
+            <div dir="ltr" aria-hidden="true">
+              {hours.map(({time},i) => i===0 || i===hours.length-1 || (i%6===0 && hours.length-i>4)
+                ? <span key={i}>{time.slice(11,13)} h</span> : null)}
+            </div>
+          </div>}
+        </div>
+        <div className={s.credits}>
+          <span>CAMS / <a href="https://open-meteo.com/">{copy.source} ↗</a> · {metaCopy}
+            {activeSnapshot?.fallbackUsed && activeSnapshot.measuredAt && " " + formatMeasuredAt(activeSnapshot.measuredAt,lang)}
+          </span>
+          <a href={withLang("/ljudska-prava/pravo-na-zdravu-zivotnu-sredinu",lang)}>{rights[lang]} <span aria-hidden="true">{lang === "ar" ? "←" : "→"}</span></a>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="panel homepage-sidebar__panel homepage-sidebar__panel--air-quality air-quality-card">
+      <div className="homepage-sidebar__heading homepage-sidebar__air-quality-heading">
+        <div>
+          <span className="eyebrow">{copy.eyebrow}</span>
+          <h3 className="homepage-sidebar__air-quality-title">{copy.title}</h3>
+        </div>
+        <label className="homepage-sidebar__air-quality-field" htmlFor={selectId}>
+          <span className="homepage-sidebar__air-quality-label">{copy.city}</span>
+          {locationSelector}
         </label>
       </div>
 

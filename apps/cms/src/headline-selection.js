@@ -159,19 +159,19 @@ async function readHeadlineSelection(app, configuration, withCards = false) {
   const state = normalizeState(config?.headlineState);
   const fields = ["id", "title", "slug", "publishedAt"];
   if (withCards) {
-    fields.push("subtitle", "section", "style", "focus", "videoEmbedUrl", "readingTime", "year", "editorialDate");
-    for (const language of ["en", "tr", "fr", "de", "es", "el", "ar"]) fields.push(`title_${language}`, `subtitle_${language}`, `focus_${language}`);
+    fields.push("subtitle", "section", "style", "focus", "videoEmbedUrl", "hideHomepageVideo", "content", "readingTime", "year", "editorialDate");
+    for (const language of ["en", "tr", "fr", "de", "es", "el", "ar"]) fields.push(`title_${language}`, `subtitle_${language}`, `focus_${language}`, `content_${language}`);
   }
   const articles = await publishedArticles(app, state.articleIds, fields, withCards ? {
     cover: true,
-    coverMeta: { fields: ["rotation"] },
+    coverMeta: { fields: ["rotation", "altText", ...["en", "tr", "fr", "de", "es", "el", "ar"].map(lang => "altText_" + lang)] },
     publicationNote: { populate: { illustration: { fields: ["url", "alternativeText", "formats"] } } },
     authors: { fields: ["id", "name", "slug"] },
     editorialControl: true, topics: true, editorialDirection: true,
   } : undefined);
   return {
     headlineSelection: { initialized: state.initialized, revision: state.revision, articleIds: articles.map((article) => Number(article.id)) },
-    headlineArticles: articles,
+    headlineArticles: withCards ? articles.map(row => require("./homepage-video").projectHomepageVideo(row)) : articles,
   };
 }
 

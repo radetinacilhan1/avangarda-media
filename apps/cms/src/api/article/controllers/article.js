@@ -2,6 +2,8 @@
 
 const { findPublicArticles } = require("../../../public-article-pagination");
 const { coalescePublicRead } = require("../../../public-read-coalescing");
+const { homepageFeed } = require("../../../homepage-video");
+const { findLiveItem } = require("../../../public-live-item");
 
 const publicArticle = (article) => {
   if (!article) return article;
@@ -30,17 +32,16 @@ const sanitizeQuery = (ctx) => {
 module.exports = {
   async publicFind(ctx) {
     const query = sanitizeQuery(ctx);
-    const { data, meta } = await coalescePublicRead("api::article.article", query, () => findPublicArticles(strapi.entityService, query));
-    ctx.body = { data: data.map(publicArticle), meta };
+    const feed = homepageFeed(query);
+    const { data, meta } = await coalescePublicRead("api::article.article", query, () => findPublicArticles(strapi.entityService, feed?.query || query));
+    ctx.body = { data: data.map(item => publicArticle(feed ? feed.project(item) : item)), meta };
   },
 
   async publicFindOne(ctx) {
     const { id } = ctx.params;
     const query = sanitizeQuery(ctx);
-    const data = await strapi.entityService.findOne("api::article.article", id, {
-      ...query,
-      publicationState: "live"
-    });
+    const data = await findLiveItem(strapi.entityService, "api::article.article", id, query);
+    if (!data) return ctx.notFound();
 
     ctx.body = { data: publicArticle(data), meta: {} };
   },
@@ -52,29 +53,18 @@ module.exports = {
       return ctx.badRequest("Invalid article id");
     }
 
-    const article = await strapi.entityService.findOne("api::article.article", articleId, {
-      fields: ["id", "publishedAt", "viewCount"],
-      publicationState: "live"
+    // A visit is not an editorial change. Increment only a live row, atomically,
+    // without invoking the Entity Service timestamp or publication lifecycle.
+    const { tableName, attributes } = strapi.db.metadata.get("api::article.article");
+    const views = attributes.viewCount.columnName;
+    const data = await strapi.db.connection.transaction(async trx => {
+      const found = await trx(tableName).where({ id: articleId }).whereNotNull(attributes.publishedAt.columnName)
+        .update({ [views]: trx.raw("COALESCE(??, 0) + 1", [views]) });
+      if (!found) return null;
+      const row = await trx(tableName).where({ id: articleId }).first(views);
+      return { id: articleId, viewCount: Number(row[views]) };
     });
-
-    if (!article || !article.publishedAt) {
-      return ctx.notFound("Article not found");
-    }
-
-    const nextViewCount = (Number(article.viewCount) || 0) + 1;
-
-    await strapi.entityService.update("api::article.article", articleId, {
-      data: {
-        viewCount: nextViewCount
-      }
-    });
-
-    ctx.body = {
-      data: {
-        id: articleId,
-        viewCount: nextViewCount
-      },
-      meta: {}
-    };
+    if (!data) return ctx.notFound("Article not found");
+    ctx.body = { data, meta: {} };
   }
 };

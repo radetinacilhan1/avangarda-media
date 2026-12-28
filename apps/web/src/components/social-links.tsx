@@ -4,7 +4,7 @@ type SocialLinksProps = {
   lang: Lang;
 };
 
-const socialLinks = [
+export const socialLinks = [
   {
     key: "x",
     label: "X",

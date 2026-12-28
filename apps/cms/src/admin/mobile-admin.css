@@ -129,11 +129,19 @@
   text-underline-offset: 0.15em;
 }
 
-.avangarda-editor-preview__content blockquote {
-  padding: 10px 12px;
-  border-left: 3px solid #9f4057;
-  background: #27273f;
+.avangarda-editor-preview__content blockquote,
+[data-pullquote] blockquote {
+  padding: 4px 16px;
+  border-inline-start: 3px solid #f5c926;
+  font: 24px/1.42 Georgia,serif;
+  overflow-wrap:anywhere;
 }
+.avangarda-editor-preview__content cite,[data-pullquote] cite { display:block; margin-top:10px; font: 14px/1.5 system-ui; }
+:is(.avangarda-editor-preview__content,[data-pullquote]) mark { background:transparent; color:inherit; }
+:is(.avangarda-editor-preview__content,[data-pullquote]) mark:is([data-tone=yellow],[data-tone=both]) { color:#fdd02b; }
+:is(.avangarda-editor-preview__content,[data-pullquote]) mark:is([data-tone=line],[data-tone=both]) { text-decoration:underline #fdd02b; text-underline-offset:.15em; }
+[data-pullquote] textarea { width:100%; resize:vertical; color:inherit; background:#1b1b2a; padding:10px; font:inherit; }
+[data-pullquote] form > div { flex-wrap:wrap; }
 
 .avangarda-editor-preview__content pre,
 .avangarda-editor-preview__content code {

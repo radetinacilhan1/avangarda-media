@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
+import { AiDisclosure } from "@/components/editorial-details";
 import type { FigureGraphic, figureValue } from "@/lib/homepage-figures";
 import type { Lang } from "@/lib/i18n";
 import styles from "./homepage-numbers.module.css";
@@ -18,6 +19,7 @@ const copy = {
 
 type Figure = {
   id: string; topic: string; title: string; region?: string; year?: string; date?: string;
+  period?: string; aiData?: unknown;
   description: string; source: string; sourceUrl?: string; href?: string;
   value: ReturnType<typeof figureValue>;
 };
@@ -28,36 +30,75 @@ function Arrow({ external = false }: { external?: boolean }) {
   </svg>;
 }
 
-function Graphic({ data, lang }: { data: FigureGraphic; lang: Lang }) {
+const remainder = {
+  sr: "Preostalo", en: "Remaining", fr: "Reste", tr: "Kalan", de: "Rest",
+  es: "Restante", el: "Υπόλοιπο", ar: "المتبقي"
+} satisfies Record<Lang, string>;
+
+function segmentColor(index: number) {
+  return ["var(--highlight)", "currentColor", "#a6a599", "#bf9025", "#7c776d"][index % 5];
+}
+
+function Graphic({ data, lang, unit }: { data: FigureGraphic; lang: Lang; unit: string }) {
   if (data.type === "percent") {
     const count = Math.floor(data.percent);
     return (
       <div className={styles.tally} aria-hidden="true">
         {Array.from({ length: 100 }, (_, index) => (
           <i key={index} className={index < count ? styles.filled : undefined}>
-            {index === count && count !== data.percent ? <span style={{ width: (data.percent - count) * 100 + "%" }} /> : null}
+            {index === count && count !== data.percent ? <span style={{ width: Number(((data.percent - count) * 100).toFixed(10)) + "%" }} /> : null}
           </i>
         ))}
       </div>
     );
   }
-  if (data.type === "means") {
-    const { period, year, current, mean, ratio } = data;
-    return (
-      <div className={styles.means}>
-        <div><bdi dir="ltr">{period}</bdi><bdi dir="ltr">{mean} °C</bdi></div>
-        <i style={{ width: Math.min(1, ratio) * 100 + "%" }} />
-        <div>{year}<bdi dir="ltr">{current} °C</bdi></div>
-        <i style={{ width: Math.min(1, 1 / ratio) * 100 + "%" }} />
-      </div>
-    );
+  if (data.type === "ring") {
+    return <div className={styles.ring}>
+      <svg viewBox="0 0 110 110" aria-hidden="true" fill="none" strokeWidth="10">
+        <circle cx="55" cy="55" r="50" stroke="var(--line)" />
+        <circle cx="55" cy="55" r="50" stroke="var(--highlight)" transform="rotate(-90 55 55)"
+          pathLength="100" strokeDasharray={data.amount + " 100"} />
+      </svg>
+      <span><bdi dir="ltr" style={{ "--digits": data.remainder.length } as CSSProperties}>{data.remainder}</bdi>
+        <small>{remainder[lang]}</small></span>
+    </div>;
   }
-  return (
-    <div className={styles.parts}>
-      <span>{lang === "sr" ? "Fejsbuk" : "Facebook"}</span><b dir="ltr">{data.facebook}</b>
-      <span>{lang === "sr" ? "Tviter" : "Twitter"}</span><b dir="ltr">{data.twitter}</b>
-    </div>
-  );
+  if (data.type === "compare" || data.type === "means") {
+    const rows = data.type === "compare" ? data.rows : [
+      { name: data.period, value: data.mean, start: 0, width: Math.min(1, data.ratio) * 100 },
+      { name: data.year, value: data.current, start: 0, width: Math.min(1, 1 / data.ratio) * 100 }
+    ];
+    return <div className={styles.comparison}>
+      {rows.map(row => <div key={row.name}>
+        <div><bdi>{row.name}</bdi><bdi dir="ltr">{row.value} {unit}</bdi></div>
+        <div aria-hidden="true" className={styles.scale}>
+          <i style={{ left: row.start + "%", width: row.width + "%" }} />
+        </div>
+      </div>)}
+    </div>;
+  }
+  if (data.type === "share") {
+    return <div className={styles.shares}>
+      <div className={styles.strip} aria-hidden="true">
+        {data.rows.map((row, i) => <i key={row.name} style={{ width: row.width + "%", background: segmentColor(i) }} />)}
+      </div>
+      {data.rows.map((row, i) => <div key={row.name} className={styles.legend}>
+        <i aria-hidden="true" style={{ background: segmentColor(i) }} />
+        <span><bdi>{row.name}</bdi><small dir="ltr">{row.value}</small></span>
+        <bdi dir="ltr">{row.share}</bdi>
+      </div>)}
+    </div>;
+  }
+  const rows = data.type === "sum" ? data.rows : [
+    { name: lang === "sr" ? "Fejsbuk" : "Facebook", value: data.facebook },
+    { name: lang === "sr" ? "Tviter" : "Twitter", value: data.twitter }
+  ];
+  return <div className={styles.parts}>
+    {rows.map(row => <div key={row.name}>
+      <bdi>{row.name}</bdi>
+      <b dir="ltr" style={{ "--digits": row.value.length } as CSSProperties}>{row.value}</b>
+    </div>)}
+  </div>;
 }
 
 export function HomepageFigures({ items, title, lang }: { items: Figure[]; title: string; lang: Lang }) {
@@ -66,8 +107,7 @@ export function HomepageFigures({ items, title, lang }: { items: Figure[]; title
   if (!item) return null;
   const [choose, sourceLabel, context] = copy[lang];
   const { number, prefix, unit, compact, separator, graphic } = item.value;
-  const size = Array.from(number).length + (compact ? (prefix.length + unit.length) * .7 : 0);
-  const split = item.description.search(/(?<=[\p{L}]["»”]?[.!?])\s+(?=[\p{Lu}\p{Script=Arabic}])/u);
+  const size = Math.max(1, Array.from(number).length + (compact ? (separator.length + unit.length) * .8 : 0) + (prefix === "%" ? .8 : 0));
   const source = item.source || sourceLabel;
   const sourceTitle = [source, item.date].filter(Boolean).join(", ");
   const heading = ({ tr: "Hikâyeyi açan sayılar", fr: "Les chiffres qui ouvrent le récit", de: "Zahlen, die die Geschichte öffnen" } as Partial<Record<Lang, string>>)[lang] || title;
@@ -75,7 +115,7 @@ export function HomepageFigures({ items, title, lang }: { items: Figure[]; title
   return (
     <section className={styles.frame} data-home-figures="">
       <div className={styles.header}>
-        <h2>{heading}</h2>
+        <h2>{heading.replace(/\.$/, "")}<span>.</span></h2>
         <div className={styles.options} role="group" aria-label={choose}>
           {items.map(row => (
             <button key={row.id} type="button" aria-pressed={row.id === item.id} title={row.title}
@@ -83,35 +123,39 @@ export function HomepageFigures({ items, title, lang }: { items: Figure[]; title
           ))}
         </div>
       </div>
-      <div className={styles.focus} aria-live="polite" aria-atomic="true" data-graphic={graphic?.type}>
-        <div className={styles.content} key={item.id}>
+      <div className={styles.focus} aria-live="polite" aria-atomic="true" data-graphic={graphic?.type} key={item.id}>
+        <div className={styles.content}>
           <div className={styles.amount}>
-            {item.region || item.year ? (
+            {item.region || item.period || item.year ? (
               <span className={styles.meta}>
-                {item.region}{item.region && item.year ? "\u00a0 / \u00a0" : null}
-                {item.year ? <time dateTime={item.year} title={item.date}>{item.year}{lang === "sr" ? "." : null}</time> : null}
+                {item.region}{item.region && (item.period || item.year) ? "\u00a0 / \u00a0" : null}
+                {item.period ? <bdi>{item.period}</bdi> : item.year ? <time dateTime={item.year} title={item.date}>{item.year}{lang === "sr" ? "." : null}</time> : null}
               </span>
             ) : null}
             <div className={styles.value} style={{ "--length": size } as CSSProperties}>
+              {prefix && prefix !== "%" && <span>{prefix}</span>}
               <bdi dir={/\p{L}/u.test(number) ? "auto" : "ltr"}>
-                {prefix && <small>{prefix}</small>}{number}
+                {prefix === "%" && <small>{prefix}</small>}{number}
                 {compact && unit && <small>{separator}{unit}</small>}
               </bdi>
               {!compact && unit ? <span>{unit}</span> : null}
             </div>
           </div>
-          <p>{split > 0 ? <>{item.description.slice(0, split)}<span>{item.description.slice(split)}</span></> : item.description}</p>
-          {item.source || item.sourceUrl || item.href ? (
+          <p>{item.description}</p>
+          {item.source || item.sourceUrl || item.href || item.aiData ? (
             <div className={styles.links}>
+              <div>
               {item.sourceUrl ? (
                 <a className={styles.source} href={item.sourceUrl} target="_blank" rel="noopener noreferrer"
                   aria-label={sourceLabel + ", " + sourceTitle} title={sourceTitle}>{source}<Arrow external /></a>
               ) : item.source ? <span className={styles.source}>{source}</span> : null}
+              <AiDisclosure value={item.aiData} lang={lang} />
+              </div>
               {item.href && <a href={item.href} aria-label={context + ", " + item.topic}>{context}<Arrow /></a>}
             </div>
           ) : null}
         </div>
-        {graphic && <Graphic data={graphic} lang={lang} />}
+        {graphic && <Graphic data={graphic} lang={lang} unit={unit} />}
       </div>
     </section>
   );

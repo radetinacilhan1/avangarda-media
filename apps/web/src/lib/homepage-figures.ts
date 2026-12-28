@@ -2,7 +2,21 @@ import type { Lang } from "@/lib/i18n";
 import type { SignalItem } from "@/lib/signals";
 import { isCompactSignalUnit, splitSignalValue } from "@/lib/signal-value";
 
+type NamedValue = { name: string; value: string };
+type Breakdown =
+  | { type: "compare"; rows: (NamedValue & { start: number; width: number })[] }
+  | { type: "sum"; rows: NamedValue[] }
+  | { type: "share"; rows: (NamedValue & { width: number; share: string })[] };
+type Ring = { type: "ring"; amount: number; remainder: string };
+/** Only the validated public projection comes from /api/signals. */
+export type NumberDisplay = { main: string; unit: string; prefix: string; period: string } & (
+  | { type: "number" }
+  | { type: "grid"; amount: number }
+  | Ring | Breakdown
+);
+
 export type FigureGraphic =
+  | Ring | Breakdown
   | { type: "percent"; percent: number }
   | { type: "means"; period: string; mean: string; year: string; current: string; ratio: number }
   | { type: "parts"; facebook: string; twitter: string };
@@ -64,6 +78,13 @@ function postBreakdown(total: string, note: string): FigureGraphic | undefined {
 }
 
 export function figureValue(signal: SignalItem, lang: Lang) {
+  const display = signal.numberDisplay;
+  if (display?.main) {
+    const { main: number, prefix, unit } = display;
+    const graphic: FigureGraphic | undefined = display.type === "grid" ? { type: "percent", percent: display.amount }
+      : display.type === "number" ? undefined : display;
+    return { number, prefix, unit, compact: isCompactSignalUnit(unit), separator: unit === "%" ? "" : " ", graphic };
+  }
   const raw = signal.value.trim();
   const percent = raw.match(/^(%?)\s*(\d+(?:[.,٫]\d+)?)(\s*)([%٪]?)$/u);
   if (percent && Boolean(percent[1]) !== Boolean(percent[4])) {
