@@ -1,9 +1,18 @@
+export const STORY_MAP_FIGURES = ["reporter", "photographer", "microphone", "backpack", "none"] as const;
+export type StoryMapFigure = typeof STORY_MAP_FIGURES[number];
+
+export function isStoryMapFigure(value: unknown): value is StoryMapFigure {
+  return STORY_MAP_FIGURES.some(figure => figure === value);
+}
+
 /** Shared map summaries: decoration never changes the number of distinct stories. */
 export type StoryMapAuthor = {
   id: string;
   name: string;
   color: string;
   effect: "none" | "pulse" | "ring";
+  figure?: StoryMapFigure;
+  photoUrl?: string;
 };
 
 export type MapStory = {

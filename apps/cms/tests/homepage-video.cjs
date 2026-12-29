@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { firstVideo, watchUrl, projectHomepageVideo, homepageFeed } = require("../src/homepage-video");
+const { firstVideo, watchUrl, projectHomepageVideo, homepageFeed, previewFeed } = require("../src/homepage-video");
 const first = "https://www.youtube.com/watch?v=A0B1C2D3E4f";
 const second = "https://www.youtube.com/watch?v=_2z_AMhaLb3";
 for (const url of ["https://m.youtube.com/watch?v=A0B1C2D3E4f", "https://youtu.be/A0B1C2D3E4f", "https://youtube.com/shorts/A0B1C2D3E4f", "https://www.youtube-nocookie.com/embed/A0B1C2D3E4f"]) {
@@ -30,4 +30,35 @@ assert.equal(homepageFeed({...req,fields:[...req.fields,"content"]}),null);
 assert.equal(homepageFeed({...req,pagination:{pageSize:"15"}}),null);
 assert(!req.fields.includes("content"));
 assert(record.content);
+const selection = {
+  fields: ["title", "subtitle", "title_de", "videoEmbedUrl"],
+  pagination: { pageSize: "100" },
+  filters: { section: { $eq: "interview" } },
+};
+const { withMapAuthorFigure } = require("../src/story-map-projection");
+const mapRequest = {
+  ...selection, filters: {},
+  populate: {
+    locations: { fields: ["slug", "latitude", "longitude"] },
+    authors: { fields: ["name", "mapColor", "mapEffect"], populate: { photo: { fields: ["url"] } } },
+  },
+};
+const projected = withMapAuthorFigure(mapRequest);
+assert.deepEqual(projected.populate.authors.fields, ["name", "mapColor", "mapEffect", "mapFigure"]);
+assert(!mapRequest.populate.authors.fields.includes("mapFigure"));
+assert.equal(withMapAuthorFigure(projected), projected);
+assert.equal(withMapAuthorFigure(selection), selection);
+assert.equal(previewFeed({ ...selection, filters: {}, populate: { locations: true } }), null);
+for (const request of [selection, projected]) {
+  const preview = previewFeed(request);
+  assert.deepEqual(preview.query.fields, [...selection.fields, "content", "content_de"]);
+  assert.deepEqual(preview.project({ ...record, hideHomepageVideo: true }), { id: 1, previewVideo: { sr: first, de: second } });
+  assert.deepEqual(preview.project({ ...record, videoEmbedUrl: second }).previewVideo, { sr: second, de: second });
+  assert.equal(preview.project({ id: 2 }).previewVideo.sr, null);
+}
+assert.equal(previewFeed({ ...selection, filters: {} }), null);
+assert.equal(previewFeed({ ...selection, fields: [...selection.fields, "content_de"] }), null);
+assert.equal(previewFeed({ ...selection, pagination: { pageSize: "101" } }), null);
+assert.equal(previewFeed({ ...selection, pageSize: "400" }), null);
+assert.equal(previewFeed(req), null);
 console.log("CMS homepage videos passed: normalized URLs, ordered selection, translation fallback, omission, opt-out, compact response.");

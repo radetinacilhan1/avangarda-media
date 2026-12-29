@@ -1,5 +1,6 @@
 import { getAuthorNames, localizeArticle, localizeTopic } from "@/lib/content";
 import { getTitleLanguages } from "@/lib/article-languages";
+import { fetchMapCollection } from "@/lib/story-map-source";
 import type { Lang } from "@/lib/i18n";
 import { orientShareImage, photoRotation, type PhotoPlacement } from "@/lib/photo-orientation";
 import {
@@ -247,6 +248,10 @@ export type GalleryItem = {
 export type StoryMapGalleryItem = Pick<GalleryItem, "id" | "title" | "slug" | "galleryDate" | "publishedAt" | "topics"> & {
   authors?: unknown;
   locations?: unknown;
+  description?: string;
+  photographerName?: string;
+  imageUrl?: string;
+  imageAlt?: string;
 };
 
 export type HomepageGalleryPhoto = { imageUrl: string; photo: PhotoPlacement; alt: string; caption?: string };
@@ -992,32 +997,35 @@ export async function fetchGalleryArchive(lang: Lang) {
   return [buildFallbackGallery(lang)];
 }
 
-/** Published map metadata only: no demo content, photographs or decorative follow-up requests. */
+/** Usually the share image is sufficient. Only for missing covers, fetch
+ * the gallery's own first usable photograph in batches, never per marker. */
 export async function fetchStoryMapGalleries(lang: Lang): Promise<StoryMapGalleryItem[]> {
-  const params = new URLSearchParams();
-  const localizedFields = (fields: string[]) => lang === "sr" ? fields : fields.flatMap((field) => [field, `${field}_${lang}`]);
-  const select = (prefix: string, fields: string[]) => fields.forEach((field, index) => params.set(`${prefix}[${index}]`, field));
-  select("fields", ["slug", "galleryDate", "publishedAt", ...localizedFields(["title"])]);
-  select("populate[authors][fields]", ["name", "slug", "mapColor", "mapEffect"]);
-  select("populate[topics][fields]", ["slug", ...localizedFields(["name"])]);
-  select("populate[locations][fields]", ["slug", "country", "region", "latitude", "longitude", "active", ...localizedFields(["name"])]);
-  params.set("filters[publishedAt][$notNull]", "true");
-  params.set("sort[0]", "publishedAt:desc");
-  params.set("sort[1]", "id:asc");
-  params.set("pagination[pageSize]", "100");
-  const records: GalleryRecord[] = [];
-  for (let page = 1; ; page += 1) {
-    params.set("pagination[page]", String(page));
-    const response = await strapiGet<{ data?: unknown; meta?: { pagination?: { pageCount?: number } } }>(`/api/galleries?${params}`);
-    const current = unwrapStrapiCollection<GalleryRecord>(response);
-    records.push(...current);
-    if (!response.meta?.pagination || !current.length || current.length < 100 || page >= (response.meta.pagination.pageCount ?? Infinity)) break;
+  const records = await fetchMapCollection<GalleryRecord>("galleries", lang);
+  const missing = records.filter(record => record.id && record.publishedAt && !record.shareImage?.url &&
+    unwrapStrapiCollection(record.locations).length);
+  const covers = new Map<GalleryRecord["id"], HomepageGalleryPhoto>();
+  for (let index = 0; index < missing.length; index += 20) {
+    const params = new URLSearchParams({ "fields[0]": "id", "filters[publishedAt][$notNull]": "true" });
+    missing.slice(index, index + 20).forEach(({ id }, i) => params.set(`filters[id][$in][${i}]`, String(id)));
+    ["rotation", "matchUrl", "altText", ...(lang === "sr" ? [] : [`altText_${lang}`])]
+      .forEach((field, i) => params.set(`populate[images][fields][${i}]`, field));
+    params.set("populate[images][populate][image][fields][0]", "url");
+    const response = await strapiGet<{ data?: unknown }>(`/api/galleries?${params}`);
+    for (const row of unwrapStrapiCollection<GalleryRecord>(response)) {
+      const first = gallerySheet(row, lang).photos[0];
+      if (first) covers.set(row.id, first);
+    }
   }
   return records.flatMap((record) => {
     const title = getLocalizedValue(record as LocalizedRecord, "title", lang);
     const slug = asText(record.slug);
+    const cover = gallerySheet(record, lang).photos[0] || covers.get(record.id);
     return record.id && title && slug ? [{
       id: record.id, title, slug, authors: record.authors, locations: record.locations,
+      description: getLocalizedValue(record as LocalizedRecord, "description", lang),
+      photographerName: asText(record.photographerName),
+      imageUrl: cover && orientShareImage(cover.imageUrl, cover.photo.rotation),
+      imageAlt: cover?.alt || title,
       galleryDate: asText(record.galleryDate) || undefined,
       publishedAt: asText(record.publishedAt) || undefined,
       topics: normalizeGalleryTopics(record.topics, lang),

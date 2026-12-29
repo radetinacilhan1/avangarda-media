@@ -1,88 +1,37 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { LayerGroup, Map as LeafletMap, Marker, Point } from "leaflet";
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
+import type { Map as LeafletMap, Point } from "leaflet";
+import type { StoryMapLocationGroup as Group, getStoryMapCopy } from "@/lib/story-map";
+import { getStoryMapEffect, summarizeMapStories, type StoryMapFigure } from "@/lib/story-map-markers";
+import { box, fits, focusArea, intersects, type Space, type Box } from "@/lib/story-map-layout";
+import { Figure, Icon } from "./story-map-art";
+import styles from "./story-map-explorer.module.css";
 
-import type { Lang } from "@/lib/i18n";
-import type { StoryMapLocationGroup } from "@/lib/story-map";
-import { getStoryMapAuthorBackground, getStoryMapEffect, getStoryMapMarkerKind, summarizeMapStories, type StoryMapAuthor } from "@/lib/story-map-markers";
-
-type StoryMapLeafletMapCopy = {
-  mapLoadingTitle: string;
-  mapLoadingCopy: string;
-  zoomInLabel: string;
-  zoomOutLabel: string;
-  resetViewLabel: string;
-  textsLabel: string;
-  documentariesLabel: string;
-  galleriesLabel: string;
+export type Camera = {lat: number; lng: number; zoom: number};
+export type MapControl = {
+  capture: () => Camera;
+  restore: (value: Camera) => void;
+  zoom: (by: number) => void;
+  overview: (world?: boolean) => void;
 };
-
-type StoryMapLeafletMapProps = {
-  lang: Lang;
-  copy: StoryMapLeafletMapCopy;
-  groups: StoryMapLocationGroup[];
-  activeLocation: string;
-  activeCluster: string[];
-  isFiltered: boolean;
-  filterStateKey: string;
-  resetRevision: number;
-  onActivateLocation: (slug: string) => void;
-  onActivateCluster: (slugs: string[]) => void;
-  onResetView: () => void;
-};
-
-type RenderMarker = {
-  id: string;
-  latitude: number;
-  longitude: number;
-  totalCount: number;
-  articleCount: number;
-  documentaryCount: number;
-  galleryCount: number;
-  authors: StoryMapAuthor[];
-  tooltip: string;
-  memberSlugs: string[];
-  isCluster: boolean;
+type Props = {
+  groups: Group[];
+  active: string;
+  selected: string;
+  cluster: string[];
+  copy: ReturnType<typeof getStoryMapCopy>;
+  controls: MutableRefObject<MapControl | null>;
+  onSelect: (slugs: string[]) => void;
+  figure: StoryMapFigure;
+  rtl: boolean;
 };
 
 const STORY_MAP_TILE_BASE_URL = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
 const STORY_MAP_TILE_KEY = process.env.NEXT_PUBLIC_CARTO_BASEMAP_KEY?.trim() || "";
 const STORY_MAP_TILE_URL = STORY_MAP_TILE_KEY
   ? `${STORY_MAP_TILE_BASE_URL}?key=${encodeURIComponent(STORY_MAP_TILE_KEY)}`
-  : STORY_MAP_TILE_BASE_URL;
-const STORY_MAP_BROAD_LOCATIONS = new Set(["balkan", "srbija", "zapadni-balkan", "palestina"]);
-
-function getDefaultView(lang: Lang) {
-  if (lang === "sr") {
-    return { center: [44.2, 20.8] as [number, number], zoom: 4.5 };
-  }
-
-  if (lang === "ar") {
-    return { center: [35.4, 23.5] as [number, number], zoom: 3.5 };
-  }
-
-  return { center: [39.2, 18.4] as [number, number], zoom: 3 };
-}
-
-function getLocationZoom(group: StoryMapLocationGroup) {
-  if (STORY_MAP_BROAD_LOCATIONS.has(group.slug)) {
-    return group.slug === "palestina" ? 7 : 5.4;
-  }
-
-  if ((group.region || "").toLowerCase().includes("sandzak")) {
-    return 9;
-  }
-
-  return 8.5;
-}
-
-function getClusterRadius(zoom: number) {
-  if (zoom >= 8) return 26;
-  if (zoom >= 6) return 34;
-  if (zoom >= 4) return 42;
-  return 52;
-}
+  : "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 function average(values: number[]) {
   return values.reduce((sum, value) => sum + value, 0) / Math.max(values.length, 1);
@@ -91,13 +40,13 @@ function average(values: number[]) {
 function buildRenderMarkers(
   leaflet: typeof import("leaflet"),
   map: LeafletMap,
-  groups: StoryMapLocationGroup[]
+  groups: Group[], selected: string
 ) {
   const zoom = map.getZoom();
-  const radius = getClusterRadius(zoom);
+  const radius = 56;
 
   // Greedy spatial clustering must use canonical identities, never translated label order.
-  const working = [...groups]
+  const working = groups.slice()
     .sort((left, right) => left.latitude - right.latitude || left.longitude - right.longitude || left.slug.localeCompare(right.slug, "en"))
     .map((group) => ({
     group,
@@ -106,12 +55,12 @@ function buildRenderMarkers(
 
   const clusters: Array<{
     points: Point[];
-    members: StoryMapLocationGroup[];
+    members: Group[];
     center: Point;
   }> = [];
 
   for (const item of working) {
-    const target = clusters.find((cluster) => cluster.center.distanceTo(item.point) <= radius);
+    const target = item.group.slug !== selected && clusters.find((cluster) => cluster.members[0].slug !== selected && cluster.center.distanceTo(item.point) <= radius);
 
     if (!target) {
       clusters.push({
@@ -141,6 +90,7 @@ function buildRenderMarkers(
       latitude,
       longitude,
       ...summary,
+      primary: cluster.members.slice().sort((a,b) => b.totalCount-a.totalCount)[0],
       tooltip:
         cluster.members.length === 1
           ? cluster.members[0].name
@@ -150,318 +100,224 @@ function buildRenderMarkers(
               .join(" | "),
       memberSlugs,
       isCluster: cluster.members.length > 1,
-    } satisfies RenderMarker;
-  });
-}
-
-function createMarkerIcon(
-  leaflet: typeof import("leaflet"),
-  marker: RenderMarker,
-  isActive: boolean
-) {
-  const contentKind = getStoryMapMarkerKind(marker);
-  const markerKind = marker.isCluster ? "cluster" : contentKind;
-
-  const classes = [
-    "story-map-pin",
-    `story-map-pin--${markerKind}`,
-    `story-map-pin--effect-${getStoryMapEffect(marker.authors)}`,
-    isActive ? "story-map-pin--active" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  const pinIcon = '<svg viewBox="0 0 24 24"><path d="M12 22s7-8 7-13a7 7 0 0 0-14 0c0 5 7 13 7 13Z"/><circle cx="12" cy="9" r="2"/></svg>';
-  const playIcon = '<svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z"/></svg>';
-  const photoIcon = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-6 5 8"/></svg>';
-  const typeIcons = [marker.articleCount ? pinIcon : "", marker.documentaryCount ? playIcon : "", marker.galleryCount ? photoIcon : ""].filter(Boolean).join("");
-  const html = `
-    <span class="${classes}" style="--map-author-background:${getStoryMapAuthorBackground(marker.authors)};--map-author-color:${marker.authors[0]?.color || "#334155"}">
-      ${markerKind === "article" ? '<span class="story-map-pin__tail"></span>' : ""}
-      <span class="story-map-pin__visual">
-        <span class="story-map-pin__core"></span>
-        <span class="story-map-pin__count">${marker.totalCount}</span>
-        <span class="story-map-pin__types" aria-hidden="true">${typeIcons}</span>
-      </span>
-    </span>`;
-
-  return leaflet.divIcon({
-    className: "story-map-pin-wrap",
-    html,
-    iconSize: markerKind === "article" ? [58, 74] : [62, 62],
-    iconAnchor: markerKind === "article" ? [29, 68] : [31, 31],
-  });
-}
-
-export function StoryMapLeafletMap({
-  lang,
-  copy,
-  groups,
-  activeLocation,
-  activeCluster,
-  isFiltered,
-  filterStateKey,
-  resetRevision,
-  onActivateLocation,
-  onActivateCluster,
-  onResetView,
-}: StoryMapLeafletMapProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<LeafletMap | null>(null);
-  const markerLayerRef = useRef<LayerGroup | null>(null);
-  const markersRef = useRef(new Map<string, Marker>());
-  const leafletRef = useRef<typeof import("leaflet") | null>(null);
-  const [isReady, setIsReady] = useState(false);
-  const [viewRevision, setViewRevision] = useState(0);
-  const defaultView = useMemo(() => getDefaultView(lang), [lang]);
-  const activeGroup = groups.find((group) => group.locationSlugs.includes(activeLocation)) || null;
-
-  useEffect(() => {
-    let isMounted = true;
-    let resizeObserver: ResizeObserver | null = null;
-
-    async function bootstrapMap() {
-      if (!containerRef.current || mapRef.current) {
-        return;
-      }
-
-      const leaflet = await import("leaflet");
-      if (!isMounted || !containerRef.current) {
-        return;
-      }
-
-      const map = leaflet.map(containerRef.current, {
-        attributionControl: false,
-        zoomControl: false,
-        minZoom: 2,
-        maxZoom: 11,
-        zoomSnap: 0.25,
-        worldCopyJump: true,
-        preferCanvas: true,
-        dragging: true,
-        scrollWheelZoom: true,
-        touchZoom: true,
-        doubleClickZoom: true,
-        boxZoom: false,
-        keyboard: true,
-        inertia: true,
-        zoomAnimation: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-        fadeAnimation: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-        markerZoomAnimation: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-      });
-
-      leaflet
-        .tileLayer(STORY_MAP_TILE_URL, {
-          subdomains: "abcd",
-          maxZoom: 20,
-          detectRetina: true,
-          crossOrigin: true,
-          keepBuffer: 3,
-          updateWhenZooming: false,
-        })
-        .addTo(map);
-
-      map.setView(defaultView.center, defaultView.zoom);
-      map.on("zoomend moveend resize", () => {
-        setViewRevision((value) => value + 1);
-      });
-
-      leafletRef.current = leaflet;
-      mapRef.current = map;
-      markerLayerRef.current = leaflet.layerGroup().addTo(map);
-      setIsReady(true);
-
-      if (typeof ResizeObserver !== "undefined") {
-        resizeObserver = new ResizeObserver(() => {
-          map.invalidateSize();
-          setViewRevision((value) => value + 1);
-        });
-        resizeObserver.observe(containerRef.current);
-      }
-
-      window.setTimeout(() => {
-        map.invalidateSize();
-      }, 80);
-    }
-
-    bootstrapMap();
-
-    return () => {
-      isMounted = false;
-      markersRef.current.clear();
-      markerLayerRef.current?.clearLayers();
-      markerLayerRef.current = null;
-      resizeObserver?.disconnect();
-      mapRef.current?.remove();
-      mapRef.current = null;
-      leafletRef.current = null;
-      setIsReady(false);
     };
-  }, [defaultView.center, defaultView.zoom]);
+  });
+}
 
-  useEffect(() => {
-    const leaflet = leafletRef.current;
-    const markerLayer = markerLayerRef.current;
-    const map = mapRef.current;
-    if (!leaflet || !markerLayer || !map || !isReady) {
-      return;
+
+function measure(root: HTMLElement): Space {
+  const {left, top, width, height} = root.getBoundingClientRect();
+  const elements = Array.from(root.querySelectorAll<HTMLElement>("[data-map-ui]"));
+  const widget = document.querySelector<HTMLElement>(".assistant-widget");
+  if (widget && !root.hasAttribute("data-full")) elements.push(widget);
+  const blocked = elements.map(el => el.getBoundingClientRect()).filter(r => r.width && r.height)
+    .map(r => ({left:r.left-left, right:r.right-left, top:r.top-top, bottom:r.bottom-top}))
+    .filter(r => r.bottom > 0 && r.top < height && r.right > 0 && r.left < width);
+  return {width, height, blocked};
+}
+
+type Pins = ReturnType<typeof buildRenderMarkers>;
+
+// The basemap and controls are siblings. Never create a Leaflet tooltip pane
+// or a second keyboard target behind an occluded button.
+function placePins(root: HTMLElement, layer: HTMLElement, map: LeafletMap, pins: Pins) {
+  const space = measure(root);
+  const occupied: Box[] = [];
+  const nodes = Array.from(layer.querySelectorAll<HTMLButtonElement>("[data-map-pin]"));
+  // Finish all layout reads before writing transforms and visibility.
+  const items = nodes.map((node,i) => {
+    const pin = pins[i];
+    const {x,y} = map.latLngToContainerPoint([pin.latitude,pin.longitude]);
+    const label = node.querySelector<HTMLElement>("[data-label]")!;
+    const actor = node.querySelector<HTMLElement>("[data-figure]");
+    const hit = box(x,y,58,58);
+    if (pin.isCluster) { hit.right += 5; hit.top -= 5; }
+    const visible = fits(space,hit) && !occupied.some(b => intersects(b,box(x,y,42,42),-6));
+    if (visible) occupied.push(hit);
+    return {node,x,y,label,actor,visible,w:label.offsetWidth,h:label.offsetHeight};
+  });
+  const free = (r: Box) => fits(space,r) && !occupied.some(other=>intersects(other,r,0));
+  for (const {node,x,y,label,actor,visible,w,h} of items) {
+    node.style.transform = "translate3d(" + (x-22) + "px," + (y-22) + "px,0)";
+    node.style.visibility = visible ? "visible" : "hidden";
+    node.disabled = !visible;
+    if (!visible) {
+      label.style.visibility = "hidden";
+      if (actor) actor.style.visibility = "hidden";
+      continue;
     }
-
-    const renderMarkers = buildRenderMarkers(leaflet, map, groups);
-
-    const renderedIds = new Set(renderMarkers.map((marker) => marker.id));
-    for (const [id, marker] of markersRef.current) {
-      if (!renderedIds.has(id)) {
-        markerLayer.removeLayer(marker);
-        markersRef.current.delete(id);
+    const actorBox = actor && [0,-36,36,-56,56].map(dx=>box(x+dx,y-66,48,58)).find(free);
+    if (actor) {
+      actor.style.visibility = actorBox ? "visible" : "hidden";
+      if (actorBox) {
+        actor.style.left = (actorBox.left-x+22)+"px";
+        occupied.push(actorBox);
       }
     }
-
-    for (const markerData of renderMarkers) {
-      const icon = createMarkerIcon(
-        leaflet, markerData,
-        markerData.memberSlugs.includes(activeGroup?.slug || activeLocation) || markerData.memberSlugs.some((slug) => activeCluster.includes(slug))
-      );
-      const accessibleName = `${markerData.tooltip}: ${markerData.totalCount} · ${[
-          markerData.articleCount ? `${copy.textsLabel} ${markerData.articleCount}` : "",
-          markerData.documentaryCount ? `${copy.documentariesLabel} ${markerData.documentaryCount}` : "",
-          markerData.galleryCount ? `${copy.galleriesLabel} ${markerData.galleryCount}` : "",
-        ].filter(Boolean).join(", ")}`;
-      const existingMarker = markersRef.current.get(markerData.id);
-      const marker = existingMarker || leaflet.marker([markerData.latitude, markerData.longitude], {
-        icon, keyboard: true, title: accessibleName, bubblingMouseEvents: false,
-      });
-      if (existingMarker) {
-        // Reuse Leaflet's outer element so selection/filter updates retain keyboard focus.
-        marker.setLatLng([markerData.latitude, markerData.longitude]);
-        marker.setIcon(icon);
-        marker.unbindTooltip();
-        marker.off("click");
-        marker.off("keydown");
-      }
-
-      marker.bindTooltip(markerData.tooltip, {
-        className: "story-map-tooltip",
-        direction: "top",
-        offset: [0, -18],
-        opacity: 1,
-        permanent: false,
-      });
-
-      marker.on("click", () => {
-        if (markerData.isCluster) {
-          onActivateCluster(markerData.memberSlugs);
-          return;
-        }
-
-        onActivateLocation(markerData.memberSlugs[0]);
-      });
-      marker.on("keydown", (event) => {
-        const keyboardEvent = (event as unknown as { originalEvent?: KeyboardEvent }).originalEvent;
-        if (keyboardEvent?.key !== "Enter" && keyboardEvent?.key !== " ") return;
-        keyboardEvent.preventDefault();
-        keyboardEvent.stopPropagation();
-        marker.fire("click");
-      });
-
-      marker.addTo(markerLayer);
-      marker.getElement()?.setAttribute("aria-label", accessibleName);
-      marker.getElement()?.setAttribute("title", accessibleName);
-      markersRef.current.set(markerData.id, marker);
+    const labelBox = [1,-1].map(dy=>box(x,y+dy*(31+h/2),w,h)).find(free);
+    label.style.visibility = labelBox ? "visible" : "hidden";
+    if (labelBox) {
+      label.style.top = (labelBox.top-y+22)+"px";
+      occupied.push(labelBox);
     }
+  }
+}
 
-  }, [activeCluster, activeLocation, copy, groups, isReady, onActivateCluster, onActivateLocation, viewRevision]);
+export function StoryMapLeafletMap({groups, active, selected, cluster, copy, controls, onSelect, figure, rtl}: Props) {
+  const tiles = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const [instance,setInstance] = useState<{map:LeafletMap; leaflet: typeof import("leaflet")}>();
+  const [pins,setPins] = useState<Pins>([]);
+  const paints = useRef<Pins>([]);
+  const redraw = useRef<() => void>();
+  const view = useRef({selected, cluster, groups});
+  useLayoutEffect(() => { view.current = {selected, cluster, groups}; }, [selected, cluster, groups]);
 
   useEffect(() => {
-    const leaflet = leafletRef.current;
-    const map = mapRef.current;
-    if (!leaflet || !map) {
-      return;
-    }
-
-    if (activeGroup) {
-      map.flyTo([activeGroup.latitude, activeGroup.longitude], getLocationZoom(activeGroup), {
-        animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-        duration: 0.75,
+    let disposed = false;
+    let cleanup: (()=>void) | undefined;
+    void import("leaflet").then(leaflet => {
+      if (disposed || !tiles.current || !layer.current) return;
+      const root = tiles.current.parentElement!;
+      const map = leaflet.map(tiles.current, {
+        attributionControl:false, zoomControl:false, minZoom:1, maxZoom:15,
+        zoomSnap:0.25, worldCopyJump:true, boxZoom:false, zoomAnimation:false,
+        fadeAnimation:!matchMedia("(prefers-reduced-motion: reduce)").matches
       });
-      return;
-    }
-
-    if (groups.length) {
-      const bounds = leaflet.latLngBounds(
-        groups.map((group) => [group.latitude, group.longitude] as [number, number])
-      );
-
-      if (bounds.isValid()) {
-        map.flyToBounds(bounds.pad(isFiltered ? 0.65 : 1.1), {
-          animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-          duration: 0.8,
-          maxZoom: groups.length === 1 ? getLocationZoom(groups[0]) : 5.6,
+      leaflet.tileLayer(STORY_MAP_TILE_URL, {
+        subdomains:"abcd", maxZoom:20, crossOrigin:true, keepBuffer:2, updateWhenZooming:false,
+        referrerPolicy:"strict-origin-when-cross-origin",
+      }).addTo(map);
+      const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const aim = (lat:number, lng:number, z:number, x:number, y:number, smooth=false) => {
+        const zoom = Math.max(1,Math.min(15,Math.round(z*4)/4));
+        const pt = map.project([lat,lng],zoom).subtract(leaflet.point(x,y).subtract(map.getSize().divideBy(2)));
+        const center = map.unproject(pt,zoom);
+        if (smooth && !reduced()) map.flyTo(center,zoom,{duration:0.46});
+        else map.setView(center,zoom,{animate:false});
+      };
+      let mode: "start" | "world" | "focus" | "free" = "start";
+      const overview = (world=false) => {
+        mode = world ? "world" : "start";
+        const {width:w,height:h} = measure(root);
+        const mobile = w<=740;
+        const scale = Math.min(w/5.7, (h-(mobile?190:75))/4.72,156);
+        aim(world?22:44,world?10:19.84,world?Math.log2(w/256):Math.log2(Math.max(25,scale)*360/256),
+          w*(mobile || world ? .5 : rtl ? .4 : .6),h*(mobile ? .53 : .51));
+      };
+      overview();
+      let clusterZoom = map.getZoom();
+      function focus(smooth:boolean) {
+        const {selected,cluster,groups} = view.current;
+        const list = groups.filter(g => selected ? g.slug===selected : cluster.includes(g.slug));
+        if (!list.length) return;
+        mode="focus";
+        const area = focusArea(measure(root));
+        const bounds = leaflet.latLngBounds(list.map(g => [g.latitude,g.longitude] as [number,number]));
+        const point = bounds.getCenter();
+        if (smooth) clusterZoom = map.getZoom()+2;
+        const z = selected ? Math.max(8.5,map.getZoom()) :
+          Math.min(clusterZoom, map.getBoundsZoom(bounds,false,map.getSize().subtract(leaflet.point(Math.max(50,area.w-90),Math.max(50,area.h-90)))));
+        aim(point.lat,point.lng,z,area.x,area.y,smooth);
+      }
+      controls.current = {
+        capture: () => ({lat:map.getCenter().lat,lng:map.getCenter().lng,zoom:map.getZoom()}),
+        restore: v => { mode="free"; map.stop().setView([v.lat,v.lng],v.zoom,{animate:false}); },
+        zoom: by => { mode="free"; map.stop().setZoom(map.getZoom()+by); },
+        overview
+      };
+      let frame = 0, resize = false;
+      function request() {
+        if (frame) return;
+        frame = requestAnimationFrame(() => {
+          if (resize) {
+            resize=false;
+            map.invalidateSize({pan:true,animate:false});
+            if (mode==="focus") focus(false);
+            else if (mode!=="free") overview(mode==="world");
+          }
+          frame=0;
+          if (layer.current) placePins(root,layer.current,map,paints.current);
         });
-        return;
       }
-    }
-
-    map.flyTo(defaultView.center, defaultView.zoom, {
-      animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-      duration: 0.75,
+      const userMove = () => { mode="free"; };
+      map.on("move zoom resize", request);
+      map.on("dragstart boxzoomstart", userMove);
+      const canvas = tiles.current;
+      canvas.addEventListener("wheel", userMove);
+      canvas.addEventListener("keydown", userMove);
+      const sync = () => { resize=true; request(); };
+      const watcher = new ResizeObserver(sync);
+      watcher.observe(root);
+      const observe = () => {
+        watcher.disconnect();
+        watcher.observe(root);
+        root.querySelectorAll("[data-map-ui]").forEach(el=>watcher.observe(el));
+      };
+      const mutations = new MutationObserver(records=>{
+        if (records.some(record=>record.target===root)) {
+          observe(); request();
+        }
+      });
+      mutations.observe(root,{childList:true,subtree:true});
+      observe();
+      document.fonts.addEventListener("loadingdone",sync);
+      window.visualViewport?.addEventListener("resize",sync);
+      window.addEventListener("scroll",request,{passive:true});
+      redraw.current = () => { focus(true); request(); };
+      setInstance({map,leaflet});
+      cleanup=()=>{
+        controls.current=null;
+        watcher.disconnect(); mutations.disconnect();
+        document.fonts.removeEventListener("loadingdone",sync);
+        window.visualViewport?.removeEventListener("resize",sync);
+        window.removeEventListener("scroll",request);
+        canvas.removeEventListener("wheel",userMove);
+        canvas.removeEventListener("keydown",userMove);
+        map.off("move zoom resize", request);
+        cancelAnimationFrame(frame); map.remove();
+      };
     });
-  }, [activeGroup, defaultView, filterStateKey, groups, isFiltered, resetRevision]);
+    return () => { disposed=true; cleanup?.(); };
+  }, [controls,rtl]);
 
+  useLayoutEffect(() => {
+    if (!instance) return;
+    const {map, leaflet} = instance;
+    const update = () => setPins(buildRenderMarkers(leaflet,map,groups,selected).sort((a,b)=>
+      Number(b.memberSlugs.includes(active))-Number(a.memberSlugs.includes(active)) || b.totalCount-a.totalCount));
+    update();
+    map.on("zoomend",update);
+    return () => { map.off("zoomend",update); };
+  }, [instance,groups,selected,active]);
+  useLayoutEffect(() => {
+    paints.current = pins;
+    if (instance && layer.current) placePins(layer.current.parentElement!,layer.current,instance.map,pins);
+  }, [instance,pins,figure]);
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !isReady) {
-      return;
-    }
+    if (instance && (selected || cluster.length)) redraw.current?.();
+  }, [instance, selected, cluster]);
 
-    const timeoutId = window.setTimeout(() => {
-      map.invalidateSize();
-      setViewRevision((value) => value + 1);
-    }, 120);
-
-    return () => window.clearTimeout(timeoutId);
-  }, [activeLocation, filterStateKey, isReady, resetRevision]);
-
-  return (
-    <div className="story-map__map-frame">
-      <div ref={containerRef} className="story-map__leaflet" />
-
-      {!isReady ? (
-        <div className="story-map__loading">
-          <span className="eyebrow">{copy.mapLoadingTitle}</span>
-          <h3>{copy.mapLoadingTitle}</h3>
-          <p>{copy.mapLoadingCopy}</p>
-        </div>
-      ) : null}
-
-      <div className="story-map__zoom-controls">
-        <button
-          type="button"
-          className="story-map__zoom-button"
-          aria-label={copy.zoomInLabel}
-          onClick={() => mapRef.current?.zoomIn()}
-        >
-          +
-        </button>
-        <button
-          type="button"
-          className="story-map__zoom-button"
-          aria-label={copy.zoomOutLabel}
-          onClick={() => mapRef.current?.zoomOut()}
-        >
-          -
-        </button>
-        <button
-          type="button"
-          className="story-map__zoom-button story-map__zoom-button--reset"
-          aria-label={copy.resetViewLabel}
-          onClick={onResetView}
-        >
-          {copy.resetViewLabel}
-        </button>
-      </div>
-
-      <div className="story-map__attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> × <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a></div>
+  return <>
+    <div ref={tiles} dir="ltr" className={styles.tiles} role="region" aria-label={copy.mapStageLabel} />
+    <div ref={layer} dir="ltr" className={styles.pins}>
+      {pins.map(pin => {
+        const highlighted = pin.memberSlugs.includes(active);
+        const type = pin.galleryCount ? "gallery" : pin.documentaryCount ? "documentary" : "article";
+        const counts = [pin.articleCount && copy.textsLabel+" "+pin.articleCount,
+          pin.documentaryCount && copy.documentariesLabel+" "+pin.documentaryCount,
+          pin.galleryCount && copy.galleriesLabel+" "+pin.galleryCount].filter(Boolean).join(", ");
+        return <button type="button" className={styles.pin} data-map-pin={pin.id} key={pin.id}
+          aria-label={pin.tooltip+" · "+counts} data-effect={getStoryMapEffect(pin.authors)}
+          aria-pressed={highlighted} onClick={()=>onSelect(pin.memberSlugs)}>
+          <span className={styles.disc} data-small={pin.totalCount<5}>
+            {pin.totalCount>1 || pin.isCluster ? pin.totalCount : <Icon name={type} size={17}/>}
+          </span>
+          {pin.isCluster && <span className={styles.plus}>+</span>}
+          {highlighted && figure !== "none" && <span data-figure=""><Figure kind={figure}/></span>}
+          <span data-label="" dir="auto">{pin.primary.name}</span>
+        </button>;
+      })}
     </div>
-  );
+  </>;
 }

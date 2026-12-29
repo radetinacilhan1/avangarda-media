@@ -1,5 +1,7 @@
 "use strict";
 
+const { isStoryMapSelection } = require("./story-map-projection");
+
 const languages = ["sr", "en", "tr", "fr", "de", "es", "el", "ar"];
 const translated = (lang) => lang === "sr" ? "content" : "content_" + lang;
 
@@ -70,4 +72,25 @@ function homepageFeed(query) {
   };
 }
 
-module.exports = { watchUrl, firstVideo, projectHomepageVideo, homepageFeed };
+// The interview shelf and story map ask for a bounded selection of public
+// cards. Extract video on the server instead of returning all article bodies.
+// hideHomepageVideo applies only to the homepage.
+function previewFeed(query) {
+  const { fields, pagination, filters } = query;
+  const pageSize = Number(pagination?.pageSize);
+  if (filters?.section?.$eq !== "interview" && !isStoryMapSelection(query)) return null;
+  if (!Array.isArray(fields) || !["title", "subtitle", "videoEmbedUrl"].every(name => fields.includes(name)) ||
+      fields.some(name => /^(?:content(?:_|$)|hideHomepageVideo$|signalText$|\*$)/.test(name)) ||
+      !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
+      query.limit != null || query.pageSize != null || pagination.limit != null) return null;
+  const locales = languages.filter(lang => lang === "sr" || fields.includes("title_" + lang));
+  return {
+    query: { ...query, fields: [...fields, ...locales.map(translated)] },
+    project(row) {
+      const { homepageVideo: previewVideo, ...card } = projectHomepageVideo({ ...row, hideHomepageVideo: false }, locales);
+      return { ...card, previewVideo };
+    },
+  };
+}
+
+module.exports = { watchUrl, firstVideo, projectHomepageVideo, homepageFeed, previewFeed };

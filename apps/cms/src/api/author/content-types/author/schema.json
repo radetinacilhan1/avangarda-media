@@ -33,6 +33,10 @@
       ],
       "default": "none"
     },
+    "mapFigure": {
+      "type": "enumeration",
+      "enum": ["reporter", "photographer", "microphone", "backpack", "none"]
+    },
     "bio": {
       "type": "text"
     },

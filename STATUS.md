@@ -24,4 +24,11 @@ Ovaj list popunjava Codex u lokalnoj radnoj kopiji po završetku svake faze. Pri
 - Lokalni pregled na portu 3092 koristi snimak javnih podataka na 1374. Telefoni i YouTube simulirani. Nisu provereni stvarni spoljni servisi i CDN. Proveriti grčki opis u coverMeta.caption_ar članka o nadzoru. Bez prave prijave na bilten do podešavanja NEWSLETTER_SUBSCRIBE_URL.
 - Pregled je odobren 28. decembra 2026. Igla sada ima osovinu u centru kruga. Opisi šest kartica imaju izmeren kontrast 8,01 prema 1 u svim temama. Prošlo je pet širina u tri teme i pretraga bez Entera. Slede objava odobrenog koda i javna provera.
 
+## Mapa priča, intervjui i kolumne · 29. decembar 2026.
+
+- Završene su varijante Na terenu, Bioskop i Potpis na postojećim adresama. Sve tri koriste objavljene podatke. Nema uvoza sadržaja iz demonstracije.
+- Strapi bira video za karticu iz izričitog polja ili lokalizovanog teksta. Urednici mogu menjati polje Lik na mapi u profilu autora. Čitalački izbor ostaje u pregledaču.
+- Prošle su izgradnja CMS-a, provere tipova i stila koda, 38 veb provera i devet CMS provera. U Edge-u je provereno 73 rasporeda mape, 19 stanja pomeranja i zumiranja, 56 prikaza intervjua i 192 prikaza kolumni. Snimci i zapisnici su u lokalnom folderu .qa.
+- Produkcijska objava je odobrena u razgovoru. Potvrditi obe izgradnje i proveriti javne stranice posle slanja.
+
 U ovu belešku nemoj unositi lozinke, sadržaj tajnih promenljivih, stvarne imejlove čitalaca ili privatne podatke.

@@ -1,4 +1,7 @@
 import { IntroMotifs } from "@/components/intro-motifs";
+import { InterviewCinema } from "@/components/interview-cinema";
+import { ColumnSignature } from "@/components/column-signature";
+import { sectionStories } from "@/lib/section-stories";
 import { readerPageCopy } from "@/lib/reader-page-copy";
 import type { Metadata } from "next";
 
@@ -69,6 +72,20 @@ export default async function SectionPage({
     redirect(withLang(getSectionHref(section), lang));
   }
 
+  const header = (
+    <SiteHeader lang={lang} currentPath={getSectionHref(section)}
+      activeNav={getHeaderSectionNavKey(section)} eyebrow={t.sectionLabel} />
+  );
+  if (section === "interview" || section === "column") {
+    const stories = await sectionStories(section, lang);
+    const Showcase = section === "interview" ? InterviewCinema : ColumnSignature;
+    return <>
+      {header}
+      <main><Showcase lang={lang} title={getSectionLabel(section, lang)} stories={stories} /></main>
+      <SiteFooter lang={lang} t={t} />
+    </>;
+  }
+
   const [publishedArticles, analysisSignals] = await Promise.all([
     fetchPublishedArticles(lang, 240),
     section === "analysis" ? fetchAnalysisSignals(lang, 4) : Promise.resolve([])
@@ -80,17 +97,12 @@ export default async function SectionPage({
 
   return (
     <>
-      <SiteHeader
-        lang={lang}
-        currentPath={getSectionHref(section)}
-        activeNav={getHeaderSectionNavKey(section)}
-        eyebrow={t.sectionLabel}
-      />
+      {header}
 
       <main className="site-main">
         <div className="page-shell">
-          <section className={`panel subpage-hero reader-page-intro ${["analysis", "interview", "column"].includes(section) ? "has-intro-motifs" : ""}`}>
-            {section === "analysis" || section === "interview" || section === "column" ? <IntroMotifs kind={section} /> : null}
+          <section className={`panel subpage-hero reader-page-intro ${section === "analysis" ? "has-intro-motifs" : ""}`}>
+            {section === "analysis" ? <IntroMotifs kind={section} /> : null}
             <h1 className="subpage-hero__title">{getSectionLabel(section, lang)}</h1>
           </section>
 

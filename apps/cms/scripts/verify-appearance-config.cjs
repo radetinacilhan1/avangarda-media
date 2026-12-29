@@ -19,6 +19,9 @@ async function main() {
   assert.ok(colorPattern.test("#111111"));
   for (const invalid of ["blue", "#000", "#11111111", "#12345Z", "red; color: blue"]) assert.ok(!colorPattern.test(invalid));
   assert.deepEqual(author.attributes.mapEffect.enum, ["none", "pulse", "ring"]);
+  assert.deepEqual(author.attributes.mapFigure.enum, ["reporter", "photographer", "microphone", "backpack", "none"]);
+  assert.notEqual(author.attributes.mapFigure.required, true);
+  assert.equal(author.attributes.mapFigure.default, undefined);
 
   const config = {
     settings: { mainField: "title", pageSize: 25 },
@@ -56,6 +59,23 @@ async function main() {
   assert.deepEqual(updates, ["api::article.article", "api::author.author"]);
   assert.deepEqual(storeData.get(BACKUP_KEY).configurations["api::article.article"], config);
   assert.equal(storeData.get(STATUS_KEY).complete, true);
+  const authorConfig = savedConfigurations.get("api::author.author");
+  assert.equal(authorConfig.metadatas.mapFigure.edit.label, "Lik na mapi");
+  assert.equal(authorConfig.layouts.edit.flat().filter(field => field.name === "mapFigure").length, 1);
+  // An installation with a completed appearance migration must not lose its custom labels or order.
+  delete storeData.get(STATUS_KEY).mapFigure;
+  delete authorConfig.metadatas.mapFigure;
+  authorConfig.metadatas.mapEffect.edit.label = "Custom effect";
+  const order = authorConfig.layouts.edit.flat().map(field => field.name);
+  const originalBackup = structuredClone(storeData.get(BACKUP_KEY));
+  await applyAppearanceAdminLayouts(strapi);
+  await applyAppearanceAdminLayouts(strapi);
+  assert.deepEqual(updates, ["api::article.article", "api::author.author", "api::author.author"]);
+  const upgraded = savedConfigurations.get("api::author.author");
+  assert.equal(upgraded.metadatas.mapFigure.edit.label, "Lik na mapi");
+  assert.equal(upgraded.metadatas.mapEffect.edit.label, "Custom effect");
+  assert.deepEqual(upgraded.layouts.edit.flat().map(field => field.name), order);
+  assert.deepEqual(storeData.get(BACKUP_KEY), originalBackup);
 
   const records = Object.entries(INITIAL_AUTHORS).map(([slug, entry]) => ({ id: entry.id, name: entry.name, slug, publicProfile: entry.profile ? { slug: entry.profile } : null, mapColor: null }));
   const colors = records.map(getInitialAuthorColor);

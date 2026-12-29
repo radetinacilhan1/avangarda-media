@@ -1,11 +1,13 @@
 import { articleDisplayDate, localizeTopic } from "@/lib/content";
 import type { DocumentaryItem } from "@/lib/documentaries";
-import type { PublishedArticle } from "@/lib/editorial";
+import type { StoryMapArticle } from "@/lib/story-map-source";
 import type { StoryMapGalleryItem } from "@/lib/galleries";
-import { getStoryMapAuthorColor, summarizeMapStories, uniqueMapStories, type StoryMapAuthor } from "@/lib/story-map-markers";
+import { getStoryMapAuthorColor, isStoryMapFigure, summarizeMapStories, uniqueMapStories, type StoryMapAuthor } from "@/lib/story-map-markers";
 import type { Lang } from "@/lib/i18n";
 import { getDictionary, withLang } from "@/lib/i18n";
-import { unwrapStrapiCollection } from "@/lib/strapi";
+import { getStrapiMediaUrl, unwrapStrapiCollection, unwrapStrapiSingle } from "@/lib/strapi";
+import { orientShareImage } from "@/lib/photo-orientation";
+import { getYouTubeVideoId, getYouTubeWatchUrl } from "@/lib/video";
 
 type StoryMapCopy = {
   label: string;
@@ -89,6 +91,12 @@ export type StoryMapEntry = {
   topics: string[];
   topicSlugs: string[];
   locationSlug: string;
+  locationSlugs?: string[];
+  imageUrl?: string;
+  imageAlt?: string;
+  intro?: string;
+  youtubeId?: string;
+  videoUrl?: string;
 };
 
 export type StoryMapLocationGroup = {
@@ -770,7 +778,7 @@ function buildStoryMapHref(pathname: string, lang: Lang, params?: Record<string,
     }
   }
 
-  return `${url.pathname}?${url.searchParams.toString()}`;
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 function buildAliases(entry: StoryMapCatalogEntry) {
@@ -963,13 +971,35 @@ export function findStoryMapLocationQuery(message: string, lang: Lang) {
   return byLongest || null;
 }
 
+function mediaPreview(media: StoryMapArticle["cover"], portrait = false) {
+  const variants = media?.formats;
+  const path = (portrait && variants?.thumbnail?.url) || variants?.medium?.url || variants?.small?.url || media?.url;
+  return path ? getStrapiMediaUrl(path) : undefined;
+}
+
+function articlePreview(article: StoryMapArticle, lang: Lang) {
+  const media = unwrapStrapiSingle<NonNullable<StoryMapArticle["cover"]>>(article.cover);
+  const meta = unwrapStrapiSingle<Record<string, unknown>>(article.coverMeta);
+  const alt = [meta?.[`altText_${lang}`], meta?.altText, media?.alternativeText, article.title]
+    .find((item): item is string => typeof item === "string" && Boolean(item.trim()));
+  const photo = mediaPreview(media);
+  const videoUrl = getYouTubeWatchUrl(article.previewVideo?.[lang] ?? article.videoEmbedUrl) || undefined;
+  return {
+    imageUrl: photo && orientShareImage(photo, meta?.rotation),
+    imageAlt: alt,
+    intro: article.subtitle?.trim(),
+    videoUrl,
+    youtubeId: getYouTubeVideoId(videoUrl) || undefined,
+  };
+}
+
 export function buildStoryMapData({
   articles,
   documentaries,
   galleries = [],
   lang,
 }: {
-  articles: PublishedArticle[];
+  articles: StoryMapArticle[];
   documentaries: DocumentaryItem[];
   galleries?: StoryMapGalleryItem[];
   lang: Lang;
@@ -1002,6 +1032,8 @@ export function buildStoryMapData({
       const author: StoryMapAuthor = {
         id, name, color: getStoryMapAuthorColor(slug || id, record.mapColor),
         effect: record.mapEffect === "pulse" || record.mapEffect === "ring" ? record.mapEffect : "none",
+        figure: isStoryMapFigure(record.mapFigure) ? record.mapFigure : undefined,
+        photoUrl: mediaPreview(unwrapStrapiSingle<NonNullable<StoryMapArticle["cover"]>>(record.photo) || undefined, true),
       };
       const nameKey = normalizeValue(name);
       const existing = authorRegistry.get(nameKey);
@@ -1011,8 +1043,15 @@ export function buildStoryMapData({
     });
     return [...new Map(authors.map((author) => [author.id, author])).values()];
   };
-  // Resolve the full existing relation graph before string-based documentary credits.
+  // Resolve the full existing relation graph before string-based credits.
   for (const item of [...articles, ...galleries]) resolveAuthors(item.authors);
+  const resolveCredit = (credit: string, displayName?: string): StoryMapAuthor[] => {
+    const key = normalizeValue(credit);
+    if (!key) return [];
+    return [authorRegistry.get(key) || {
+      id: `credit-${key}`, name: displayName || credit, color: getStoryMapAuthorColor(key), effect: "none",
+    }];
+  };
   const addEntry = (location: ResolvedLocation, entry: StoryMapEntry) => {
     // Exact coordinate groups make co-located content accessible without moving markers.
     const key = `${location.latitude},${location.longitude}`;
@@ -1042,9 +1081,11 @@ export function buildStoryMapData({
     const locations = getLocationRecords(article.locations)
       .map((location) => resolveLocationRecord(location, lang))
       .filter((location): location is ResolvedLocation => Boolean(location));
-
+    if (!locations.length) continue;
+    const locationSlugs = [...new Set(locations.map(location => location.slug))];
+    const authors = resolveAuthors(article.authors);
+    const preview = articlePreview(article, lang);
     for (const location of locations) {
-      const authors = resolveAuthors(article.authors);
       addEntry(location, {
         id: `article-${article.id}`,
         type: "article",
@@ -1059,6 +1100,8 @@ export function buildStoryMapData({
         topics: articleTopics.map((topic) => topic.name).filter(Boolean),
         topicSlugs: articleTopics.map((topic) => topic.slug).filter(Boolean),
         locationSlug: location.slug,
+        locationSlugs,
+        ...preview,
       });
 
     }
@@ -1069,44 +1112,53 @@ export function buildStoryMapData({
     const location = resolveDocumentaryLocation(documentary.mapLocation || documentary.location, lang);
     if (!location) continue;
     const director = documentary.mapDirector || documentary.director || "";
-    const matchedAuthor = director ? authorRegistry.get(normalizeValue(director)) : null;
-    const authors: StoryMapAuthor[] = matchedAuthor ? [matchedAuthor] : director ? [{
-      id: `credit-${normalizeValue(director)}`, name: documentary.director || director,
-      color: getStoryMapAuthorColor(normalizeValue(director)), effect: "none",
-    }] : [];
+    const authors = resolveCredit(director, documentary.director);
+    const videoUrl = getYouTubeWatchUrl(documentary.externalUrl || documentary.youtubeUrl, documentary.youtubeVideoId) || undefined;
     addEntry(location, {
       id: `documentary-${documentary.id}`,
       type: "documentary",
       title: documentary.title,
-      href: withLang("/dokumentarci", lang),
+      href: withLang(documentary.slug ? `/dokumentarci#dokumentarac-${documentary.slug}` : "/dokumentarci", lang),
       sectionKey: "documentary",
       sectionLabel: getDocumentaryLabel(lang),
       date: formatDate(documentary.date, lang),
       publishedAt: documentary.date,
-      author: documentary.director || "",
+      author: documentary.director || director,
       authors,
       topics: [],
       topicSlugs: [],
       locationSlug: location.slug,
+      locationSlugs: [location.slug],
+      imageUrl: documentary.thumbnailUrl || undefined,
+      imageAlt: documentary.title,
+      intro: documentary.description,
+      videoUrl,
+      youtubeId: getYouTubeVideoId(videoUrl) || undefined,
     });
 
   }
 
   for (const gallery of galleries) {
     if (!gallery.publishedAt || String(gallery.id).startsWith("fallback-")) continue;
-    const authors = resolveAuthors(gallery.authors);
+    const relatedAuthors = resolveAuthors(gallery.authors);
+    const authors = relatedAuthors.length ? relatedAuthors : resolveCredit(gallery.photographerName || "");
     for (const topic of gallery.topics) if (topic.slug && topic.name) topics.set(topic.slug, topic);
-    const locations = getLocationRecords(gallery.locations).map((record) => resolveLocationRecord(record, lang));
+    const locations = getLocationRecords(gallery.locations).map((record) => resolveLocationRecord(record, lang))
+      .filter((location): location is ResolvedLocation => Boolean(location));
+    const locationSlugs = [...new Set(locations.map(location => location.slug))];
     for (const location of locations) {
-      if (!location) continue;
       addEntry(location, {
         id: `gallery-${gallery.id}`, type: "gallery", title: gallery.title,
         href: withLang(`/galerije/${gallery.slug}`, lang), sectionKey: "gallery",
         sectionLabel: getStoryMapCopy(lang).galleriesLabel,
         date: formatDate(gallery.galleryDate || gallery.publishedAt, lang), publishedAt: gallery.publishedAt,
-        authors, author: authors.map((author) => author.name).join(", "),
+        authors, author: gallery.photographerName || authors.map((author) => author.name).join(", "),
         topics: gallery.topics.map((topic) => topic.name), topicSlugs: gallery.topics.map((topic) => topic.slug),
         locationSlug: location.slug,
+        locationSlugs,
+        imageUrl: gallery.imageUrl,
+        imageAlt: gallery.imageAlt || gallery.title,
+        intro: gallery.description,
       });
     }
   }

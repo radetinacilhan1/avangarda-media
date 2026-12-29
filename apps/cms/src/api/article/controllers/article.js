@@ -2,7 +2,8 @@
 
 const { findPublicArticles } = require("../../../public-article-pagination");
 const { coalescePublicRead } = require("../../../public-read-coalescing");
-const { homepageFeed } = require("../../../homepage-video");
+const { homepageFeed, previewFeed } = require("../../../homepage-video");
+const { withMapAuthorFigure } = require("../../../story-map-projection");
 const { findLiveItem } = require("../../../public-live-item");
 
 const publicArticle = (article) => {
@@ -31,8 +32,8 @@ const sanitizeQuery = (ctx) => {
 
 module.exports = {
   async publicFind(ctx) {
-    const query = sanitizeQuery(ctx);
-    const feed = homepageFeed(query);
+    const query = withMapAuthorFigure(sanitizeQuery(ctx));
+    const feed = homepageFeed(query) || previewFeed(query);
     const { data, meta } = await coalescePublicRead("api::article.article", query, () => findPublicArticles(strapi.entityService, feed?.query || query));
     ctx.body = { data: data.map(item => publicArticle(feed ? feed.project(item) : item)), meta };
   },

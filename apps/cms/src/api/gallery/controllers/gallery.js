@@ -1,6 +1,7 @@
 "use strict";
 
 const { findLiveItem } = require("../../../public-live-item");
+const { withMapAuthorFigure } = require("../../../story-map-projection");
 
 const sanitizeQuery = (ctx) => {
   const query = { ...ctx.query };
@@ -18,7 +19,7 @@ const sanitizeQuery = (ctx) => {
 
 module.exports = {
   async publicFind(ctx) {
-    const query = sanitizeQuery(ctx);
+    const query = withMapAuthorFigure(sanitizeQuery(ctx));
     const data = await strapi.entityService.findMany("api::gallery.gallery", {
       ...query,
       publicationState: "live",

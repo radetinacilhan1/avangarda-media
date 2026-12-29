@@ -26,6 +26,10 @@ function fieldMetadata(previous, label, description, editable = true) {
   };
 }
 
+function mapFigureMetadata(previous) {
+  return fieldMetadata(previous, "Lik na mapi", "Opciono. reporter — reporter, photographer — fotograf, microphone — mikrofon, backpack — ranac, none — bez lika. Lik označava mesto priče. Čitalac može promeniti prikaz u svom pregledaču.");
+}
+
 function configureAppearanceLayout(uid, configuration, model) {
   const metadatas = { ...configuration.metadatas };
   let edit = configuration.layouts?.edit || [];
@@ -54,6 +58,10 @@ function configureAppearanceLayout(uid, configuration, model) {
     if (fields.includes("mapColor")) metadatas.mapColor = fieldMetadata(metadatas.mapColor, "Boja na mapi", "Opciono. Izaberi boju ili unesi HEX #RRGGBB. Prazno polje koristi stabilnu boju autora.");
     if (fields.includes("mapEffect")) metadatas.mapEffect = fieldMetadata(metadatas.mapEffect, "Efekat na mapi", "Opciono: none — bez efekta; pulse — kratki puls; ring — iscrtavanje prstena. Poštuje smanjeno kretanje.");
     edit = addEditFields(edit, "slug", fields);
+    if (model.attributes.mapFigure) {
+      metadatas.mapFigure = mapFigureMetadata(metadatas.mapFigure);
+      edit = addEditFields(edit, "mapEffect", ["mapFigure"]);
+    }
   }
   return {
     settings: configuration.settings,
@@ -69,7 +77,20 @@ async function applyAppearanceAdminLayouts(strapi) {
   const service = strapi.plugin("content-manager").service("content-types");
   const store = strapi.store({ type: "plugin", name: "content_manager" });
   const status = (await store.get({ key: STATUS_KEY })) || {};
-  if (status.complete) return;
+  if (status.complete) {
+    // Older installations have already arranged their own layouts. Add only
+    // the optional field and retain the original backup and editorial settings.
+    const model = strapi.contentTypes["api::author.author"];
+    if (status.mapFigure || !model?.attributes.mapFigure) return;
+    const current = await service.findConfiguration(model);
+    await service.updateConfiguration(model, {
+      ...current,
+      metadatas: { ...current.metadatas, mapFigure: mapFigureMetadata(current.metadatas?.mapFigure) },
+      layouts: { ...current.layouts, edit: addEditFields(current.layouts.edit, "mapEffect", ["mapFigure"]) },
+    });
+    await store.set({ key: STATUS_KEY, value: { ...status, mapFigure: true } });
+    return;
+  }
   const completed = new Set(status.completed || []);
   const backup = (await store.get({ key: BACKUP_KEY })) || { version: VERSION, configurations: {} };
   for (const uid of ["api::article.article", "api::author.author"]) {
@@ -83,7 +104,7 @@ async function applyAppearanceAdminLayouts(strapi) {
     }
     await service.updateConfiguration(model, configureAppearanceLayout(uid, configuration, model));
     completed.add(uid);
-    await store.set({ key: STATUS_KEY, value: { version: VERSION, completed: [...completed], complete: completed.size === 2 } });
+    await store.set({ key: STATUS_KEY, value: { version: VERSION, completed: [...completed], complete: completed.size === 2, mapFigure: Boolean(model.attributes.mapFigure) } });
     strapi.log.info(`[${VERSION}] Configured ${uid}.`);
   }
 }

@@ -1,4 +1,3 @@
-import { StoryMapDecoration } from "@/components/story-map-decoration";
 import type { Metadata } from "next";
 
 import { StoryMapExplorer } from "@/components/story-map-explorer";
@@ -50,6 +49,7 @@ export default async function StoryMapPage({
   const initialTopic = readParam(searchParams.topic);
   const initialLocation = readParam(searchParams.location);
   const initialContentType = readParam(searchParams.type);
+  const initialAuthor = readParam(searchParams.author);
 
   const [articlesResult, documentariesResult, galleriesResult] = await Promise.allSettled([
     fetchStoryMapArticles(lang),
@@ -71,15 +71,7 @@ export default async function StoryMapPage({
     <>
       <SiteHeader lang={lang} currentPath="/mapa" activeNav="archive" />
 
-      <main className="site-main story-map-page">
-        <div className="page-shell page-shell--story-map">
-          <section className="panel subpage-hero story-map-hero">
-            <StoryMapDecoration side="left" />
-            <StoryMapDecoration side="right" />
-            <h1 className="subpage-hero__title">{copy.title}</h1>
-            <p className="subpage-hero__copy">{copy.intro}</p>
-          </section>
-
+      <main>
           <StoryMapExplorer
             lang={lang}
             copy={copy}
@@ -89,8 +81,8 @@ export default async function StoryMapPage({
             initialTopic={initialTopic}
             initialLocation={initialLocation}
             initialContentType={initialContentType}
+            initialAuthor={initialAuthor}
           />
-        </div>
       </main>
 
       <SiteFooter lang={lang} t={t} />

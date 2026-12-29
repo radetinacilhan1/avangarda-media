@@ -35,15 +35,35 @@ function load(file) {
 const markers = load("lib/story-map-markers.ts");
 const map = load("lib/story-map.ts");
 const sourceQueries = load("lib/story-map-source.ts");
+const { box, fits, focusArea } = load("lib/story-map-layout.ts");
+// A label can collide independently of its pin. Leaving a protected region
+// restores the original pin without modifying the underlying list of stories.
+for (const [width, height, mobile] of [[1597, 717, false], [768, 920, false], [320, 580, true], [390, 760, true]]) {
+  const blocked = mobile
+    ? [box(width/2, 85, width, 170), box(width-30, 225, 52, 100), box(width/2,height-100,width,200)]
+    : [box(200, height/2, 400, height), box(width-40, 160, 60, 280), box(width-90, height-12, 180, 24)];
+  const space = {width, height, blocked};
+  const camera = focusArea(space);
+  assert.ok(fits(space, box(camera.x, camera.y, 66, 66)));
+  assert.ok(!fits(space, box(110, 88, 44, 44)));
+  assert.ok(!fits(space, box(1, height/2, 44, 44)));
+}
+const protectedField = {width: 720, height: 500, blocked:[box(150,100,300,60)]};
+assert.ok(fits(protectedField,box(200,170,58,58)));
+assert.ok(!fits(protectedField,box(200,104,48,58)));
+assert.ok(fits(protectedField,box(200,167,58,58)));
+assert.ok(!fits(protectedField,box(200,166,58,58)));
 const galleries = load("lib/galleries.ts");
-const ilhan = { id: 2, name: "Ilhan Radetinac", slug: "ilhan-radetinac", mapColor: "#111111", mapEffect: "pulse" };
+const ilhan = { id: 2, name: "Ilhan Radetinac", slug: "ilhan-radetinac", mapColor: "#111111", mapEffect: "pulse", mapFigure: "reporter", photo: { formats: { thumbnail: { url: "/ilhan.jpg" } } } };
 const berina = { id: 1, name: "Berina Škrijelj", slug: "berina-skrijelj", mapColor: "#7C3AED", mapEffect: "ring" };
 const rogozna = { name: "Rogozna", name_ar: "روغوزنا", slug: "rogozna", latitude: 43.014444, longitude: 20.58 };
 const alias = { ...rogozna, name: "Rogozna field", slug: "rogozna-field" };
 const belgrade = { name: "Beograd", name_ar: "بلغراد", slug: "beograd", latitude: 44.7866, longitude: 20.4489 };
-const article = { id: 10, title: "A coauthored story", slug: "story", publishedAt: "2026-09-19", authors: [ilhan, berina], locations: [rogozna, alias, belgrade], topics: [] };
-const documentary = { id: 20, title: "Film", slug: "film", description: "Film", date: "2026-09-19", mapLocation: "Rogozna", location: "روغوزنا", mapDirector: "Ilhan Radetinac", director: "Ilhan Radetinac", isActive: true };
-const gallery = { id: 30, title: "Photos", slug: "photos", publishedAt: "2026-09-19", authors: [berina], locations: [alias], topics: [] };
+const article = { id: 10, title: "A coauthored story", slug: "story", publishedAt: "2026-09-19", authors: [ilhan, berina], locations: [rogozna, alias, belgrade], topics: [],
+  subtitle: "Intro", subtitle_en: "English intro", cover: { url: "/story.jpg" }, coverMeta: { altText: "Photo", altText_ar: "صورة" },
+  videoEmbedUrl: "https://youtu.be/A0B1C2D3E4f", previewVideo: { de: "https://youtu.be/_2z_AMhaLb3?t=60" } };
+const documentary = { id: 20, title: "Film", slug: "film", description: "Film", date: "2026-09-19", mapLocation: "Rogozna", location: "روغوزنا", mapDirector: "Ilhan Radetinac", director: "Ilhan Radetinac", isActive: true, youtubeVideoId: "_2z_AMhaLb3" };
+const gallery = { id: 30, title: "Photos", slug: "photos", publishedAt: "2026-09-19", authors: [berina], locations: [alias], topics: [], description: "Photos intro", description_en: "English photos", shareImage: { url: "/gallery.jpg" } };
 
 async function main() {
   for (const lang of ["sr", "en", "tr", "fr", "de", "es", "el", "ar"]) {
@@ -60,6 +80,20 @@ async function main() {
     assert.equal(group.authors.length, 2);
     assert.equal(group.authors.find((author) => author.id === "author-2").color, "#111111");
     assert.equal(group.authors.find((author) => author.id === "author-1").color, "#7C3AED");
+    const author = group.authors.find((item) => item.id === "author-2");
+    assert.equal(author.figure, "reporter");
+    assert.equal(author.photoUrl, "/ilhan.jpg");
+    const story = group.entries.find(entry => entry.type === "article");
+    assert.deepEqual([...story.locationSlugs], ["rogozna", "rogozna-field", "beograd"]);
+    assert.equal(story.href, `/${lang}/a/story`);
+    assert.equal(story.imageUrl, "/story.jpg");
+    assert.equal(story.imageAlt, lang === "ar" ? "صورة" : "Photo");
+    assert.equal(story.intro, "Intro");
+    assert.equal(story.youtubeId, lang === "de" ? "_2z_AMhaLb3" : "A0B1C2D3E4f");
+    if (lang === "de") assert(story.videoUrl.endsWith("&t=60"));
+    const film = group.entries.find(entry => entry.type === "documentary");
+    assert.equal(map.getStoryMapEntryLink(film, lang), `/${lang}/dokumentarci#dokumentarac-film`);
+    assert.equal(film.youtubeId, "_2z_AMhaLb3");
     assert.equal(group.entries.find((entry) => entry.type === "documentary").authors[0].id, "author-2", "canonical documentary credit resolves to the populated author identity on every language");
     assert.equal(markers.summarizeMapStories(data.groups.flatMap((item) => item.entries)).totalCount, 3, "header and spatial cluster count each story once across locations");
     assert.equal(markers.getStoryMapMarkerKind(markers.summarizeMapStories(group.entries)), "mixed");
@@ -95,19 +129,45 @@ async function main() {
     response = { data: [article], meta: {} };
     const articles = await sourceQueries.fetchStoryMapArticles(lang);
     assert.equal(articles.length, 1);
+    assert.equal(articles[0].subtitle, lang === "en" ? "English intro" : "Intro");
     response = { data: [gallery], meta: {} };
-    assert.equal((await galleries.fetchStoryMapGalleries(lang)).length, 1);
+    const photos = await galleries.fetchStoryMapGalleries(lang);
+    assert.equal(photos.length, 1);
+    assert.equal(photos[0].description, lang === "en" ? "English photos" : "Photos intro");
+    assert.equal(photos[0].imageUrl, "/gallery.jpg");
+    assert.equal(calls.length, 2);
     for (const url of calls) {
       const params = new URLSearchParams(url.split("?")[1]);
       const fieldValues = [...params].filter(([key]) => key.includes("fields")).map(([, value]) => value);
-      assert(!fieldValues.includes("content"));
-      assert(!/images|cover|bodyImages/.test(url));
+      assert(!fieldValues.some(name => /^content(?:_|$)/.test(name)));
+      assert(!/images|bodyImages/.test(url), "no bulk gallery rows or embedded images when a cover is available");
+      assert(params.has(url.startsWith("/api/articles") ? "populate[cover][fields][0]" : "populate[shareImage][fields][0]"));
+      assert(params.has("populate[authors][populate][photo][fields][0]"));
+      assert(!fieldValues.includes("mapFigure"), "the old CMS has no mapFigure column");
       assert(fieldValues.includes("mapColor") && fieldValues.includes("mapEffect"));
       assert(fieldValues.includes("latitude") && fieldValues.includes("longitude"));
       assert(fieldValues.includes("title"));
       if (lang !== "sr") assert(fieldValues.includes(`title_${lang}`));
     }
   }
+  for (const value of ["reporter", "photographer", "microphone", "backpack", "none"]) assert(markers.isStoryMapFigure(value));
+  assert(!markers.isStoryMapFigure("invalid"));
+  calls.length = 0;
+  response = url => {
+    if (url.includes("mapFigure")) throw Object.assign(new Error("old schema"), { status: 400 });
+    return { data: [article], meta: {} };
+  };
+  assert.equal((await sourceQueries.fetchStoryMapArticles("sr")).length, 1);
+  assert.equal(calls.length, 1, "rolling deployment works with the old CMS");
+  calls.length = 0;
+  response = url => url.includes("images")
+    ? { data: [{ id: 32, images: [{ image: { url: "/actual-row.jpg" }, altText: "First image" }] }] }
+    : { data: [{ ...gallery, id: 32, shareImage: null }, { ...gallery, id: 33, shareImage: null }, gallery] };
+  const fallbackImages = await galleries.fetchStoryMapGalleries("sr");
+  assert.equal(calls.length, 2, "one extra batch for all missing covers");
+  assert.equal(fallbackImages[0].imageUrl, "/actual-row.jpg");
+  assert.equal(fallbackImages[1].imageUrl, undefined, "never borrow another gallery's photo");
+  assert.equal(fallbackImages[2].imageUrl, "/gallery.jpg");
   calls.length = 0;
   response = (url) => new URLSearchParams(url.split("?")[1]).get("pagination[page]") === "1" ? { data: Array.from({ length: 100 }, (_, id) => ({ ...article, id })), meta: { pagination: { pageCount: 2 } } } : { data: [{ ...article, id: 101 }], meta: { pagination: { pageCount: 2 } } };
   assert.equal((await sourceQueries.fetchStoryMapArticles("sr")).length, 101, "standard REST catalog pagination is complete");
