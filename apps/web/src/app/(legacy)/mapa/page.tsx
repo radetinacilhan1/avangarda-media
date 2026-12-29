@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 
 import { StoryMapExplorer } from "@/components/story-map-explorer";
-import { SiteFooter } from "@/components/site-footer";
+import styles from "@/components/story-map-explorer.module.css";
 import { SiteHeader } from "@/components/site-header";
 import { fetchDocumentaryArchive } from "@/lib/documentaries";
 import { fetchStoryMapGalleries } from "@/lib/galleries";
 import { fetchStoryMapArticles } from "@/lib/story-map-source";
-import { getDictionary, resolveLang } from "@/lib/i18n";
+import { resolveLang } from "@/lib/i18n";
 import { buildPageTitle, buildSeoMetadata } from "@/lib/seo";
 import {
   buildStoryMapData,
@@ -42,7 +42,6 @@ export default async function StoryMapPage({
   searchParams: Record<string, SearchParamValue>;
 }) {
   const lang = resolveLang(searchParams.lang);
-  const t = getDictionary(lang);
   const copy = getStoryMapCopy(lang);
   const initialQuery = readParam(searchParams.q);
   const initialSection = readParam(searchParams.section);
@@ -68,24 +67,22 @@ export default async function StoryMapPage({
   })();
 
   return (
-    <>
+    <div className={styles.screen}>
       <SiteHeader lang={lang} currentPath="/mapa" activeNav="archive" />
 
       <main>
-          <StoryMapExplorer
-            lang={lang}
-            copy={copy}
-            data={storyMapData}
-            initialQuery={initialQuery}
-            initialSection={initialSection}
-            initialTopic={initialTopic}
-            initialLocation={initialLocation}
-            initialContentType={initialContentType}
-            initialAuthor={initialAuthor}
-          />
+        <StoryMapExplorer
+          lang={lang}
+          copy={copy}
+          data={storyMapData}
+          initialQuery={initialQuery}
+          initialSection={initialSection}
+          initialTopic={initialTopic}
+          initialLocation={initialLocation}
+          initialContentType={initialContentType}
+          initialAuthor={initialAuthor}
+        />
       </main>
-
-      <SiteFooter lang={lang} t={t} />
-    </>
+    </div>
   );
 }

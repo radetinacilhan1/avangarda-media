@@ -11,9 +11,22 @@ const labels: Record<Lang, string[]> = {
   ar: ["ابحث عن مكان أو قصة", "الأماكن", "ملء الشاشة", "الخروج من ملء الشاشة", "العالم", "حسب عدد القصص", "أبجديًا", "مسح الكل", "لا توجد نتائج", "رجوع", "السابق", "التالي", "توسيع", "تصغير", "افتح المقال كاملًا", "افتح المعرض كاملًا", "افتح الفيلم الوثائقي", "أماكن ذات صلة", "شخصية الخريطة", "يُحفظ الخيار في هذا المتصفح فقط. تشير الشخصية إلى مكان القصة.", "مراسل", "مصور", "مع ميكروفون", "مع حقيبة ظهر", "بدون شخصية", "جميع الكتّاب", "عرض على الخريطة"]
 };
 
+const panelText: Record<Lang, [string, string, string, string, string]> = {
+  sr: ["Priče iz mesta", "Pregled priče", "Sva mesta", "Izaberi mesto", "Arhiva ovog mesta"],
+  en: ["Stories from this place", "Story preview", "All places", "Choose a place", "Place archive"],
+  tr: ["Bu yerden hikâyeler", "Hikâye önizlemesi", "Tüm yerler", "Yer seç", "Yer arşivi"],
+  fr: ["Récits de ce lieu", "Aperçu du récit", "Tous les lieux", "Choisir un lieu", "Archives de ce lieu"],
+  de: ["Beiträge aus diesem Ort", "Vorschau", "Alle Orte", "Ort auswählen", "Ortsarchiv"],
+  es: ["Historias de este lugar", "Vista previa", "Todos los lugares", "Elige un lugar", "Archivo del lugar"],
+  el: ["Ιστορίες του τόπου", "Προεπισκόπηση ιστορίας", "Όλα τα μέρη", "Επίλεξε μέρος", "Αρχείο του τόπου"],
+  ar: ["قصص من المكان", "معاينة القصة", "جميع الأماكن", "اختر مكانًا", "أرشيف المكان"],
+};
+
 export function mapLabels(lang: Lang) {
+  const [placeStories, preview, allPlaces, choosePlace, archive] = panelText[lang];
   const [search, places, full, exit, world, count, alpha, clear, empty, back, previous, next, expand, shrink,
     article, gallery, documentary, related, character, local, reporter, photographer, microphone, backpack, none, allAuthors, show] = labels[lang];
-  return {search, places, full, exit, world, count, alpha, clear, empty, back, previous, next, expand, shrink,
+  return {placeStories, preview, allPlaces, choosePlace, archive,
+    search, places, full, exit, world, count, alpha, clear, empty, back, previous, next, expand, shrink,
     article, gallery, documentary, related, character, local, reporter, photographer, microphone, backpack, none, allAuthors, show};
 }

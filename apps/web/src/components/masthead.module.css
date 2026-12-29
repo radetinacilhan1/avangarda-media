@@ -276,3 +276,79 @@
   .link::after, .caret { transition: transform .22s; }
   .drop .searchButton { transition: background-color .18s; }
 }
+
+/* The map owns the viewport. Keep its desktop masthead to a single row,
+   with the usual utility controls behind the current language code. */
+.mapOptions { display: none; }
+@media (min-width: 769px) {
+  .mapHeader .inner {
+    width: calc(100% - clamp(32px, 6.4vw, 120px));
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "brand nav topbar search";
+    column-gap: clamp(10px, 1.35vw, 22px);
+    min-height: 64px;
+  }
+  .mapHeader .inner :global(.brand-lockup) { width: clamp(145px, 18cqw, 219px); margin: 0; }
+  .mapHeader .inner .categories { min-height: 0; padding: 0; justify-content: center; gap: 0 clamp(9px, 1.55cqw, 30px); }
+  .mapHeader .link { letter-spacing: 0; font-size: clamp(12px, 1.1cqw, 15px); }
+  .mapHeader .link:dir(rtl) { font-size: 1rem; }
+  .mapHeader .bottomline > .drop { margin: 0; }
+  .mapHeader .drop .searchButton { min-height: 42px; padding: .55rem .9rem; font-size: .86rem; }
+  .mapHeader .bottomline > .drop svg { width: 19px; height: 19px; }
+  .mapOptions { display: block; position: relative; min-width: max-content; }
+  .mapTrigger .caret { width: .95rem; height: .95rem; }
+  .mapOptions .mapTrigger {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    gap: 6px;
+    font-size: .82rem;
+    font-weight: 700;
+  }
+  .mapTrigger:is([aria-expanded="true"], :hover) { color: var(--mast-hi); }
+  .mapTrigger[aria-expanded="true"] .caret { transform: rotate(180deg); }
+  .mapMenu.menu {
+    width: min(22rem, 58vw);
+    max-height: calc(100dvh - 72px);
+    padding: .8rem 1.2rem;
+  }
+  .mapMenu .strip { display: grid; gap: 0; white-space: normal; border: none; }
+  .mapMenu .strip > * + * { border-top: 1px solid var(--mast-rule); }
+  .mapMenu .quote { padding-bottom: .9rem; font-size: 1rem; }
+  .mapMenu .time { justify-content: space-between; min-height: 44px; margin: 0; padding: 0; border-inline-end: none; }
+  .mapMenu .time .clockZone { text-align: start; min-width: 0; }
+  .mapMenu .strip :global(.header-clock) { justify-content: space-between; width: 100%; }
+  .mapMenu .strip .trigger, .mapMenu .support { width: 100%; font-size: .9rem; }
+  .mapMenu .trigger .caret { margin-inline-start: auto; }
+  .mapMenu .support { padding: 0; justify-content: space-between; }
+  .mapMenu .support::before { content: none; }
+  .mapMenu .drop .menu {
+    position: static;
+    width: 100%;
+    max-height: none;
+    padding: 0 .8rem;
+    box-shadow: none;
+    margin-block-end: .6rem;
+  }
+}
+@media (min-width: 769px) and (max-width: 1120px) {
+  .mapHeader .inner { width: calc(100% - 32px); column-gap: 9px; }
+  .mapHeader .inner .categories { column-gap: 1cqw; }
+  .mapHeader .row .toggle { min-width: 19px; }
+  .mapHeader .mapTrigger > svg:first-child { display: none; }
+  .mapHeader .drop .searchButton { justify-content: center; min-width: 44px; gap: 0; padding: 0; font-size: 0; }
+}
+@media (min-width: 769px) and (max-width: 850px) {
+  .mapHeader .inner :global(.brand-lockup) { width: 17cqw; }
+  .mapHeader .inner .categories { column-gap: .85cqw; }
+  .mapHeader .link { letter-spacing: -.02em; }
+}
+@media (min-width: 769px) and (prefers-reduced-motion: no-preference) {
+  .mapHeader .inner { animation: compactHeader 320ms cubic-bezier(.16,.75,.24,1); }
+  @keyframes compactHeader {
+    from { transform: translateY(15px) scale(.985); opacity: .4; }
+    to { transform: none; opacity: 1; }
+  }
+}

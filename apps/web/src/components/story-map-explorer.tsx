@@ -9,7 +9,8 @@ import { isStoryMapFigure, summarizeMapStories, uniqueMapStories, type StoryMapF
 import { EditorialPhoto } from "./editorial-photo";
 import { useHomeVideo } from "./home-video";
 import { StoryMapLeafletMap, type MapControl, type Camera } from "./story-map-leaflet-map";
-import { Figure, figures, Icon } from "./story-map-art";
+import { StoryMapAuthorDialog, StoryMapFilterDialog } from "./story-map-author-dialog";
+import { Icon } from "./story-map-art";
 import { activateStoryMapSheet } from "./story-map-sheet-accessibility";
 import styles from "./story-map-explorer.module.css";
 
@@ -25,9 +26,9 @@ type Props = {
   initialAuthor: string;
 };
 
-type Panel = "filters" | "authors" | "places" | "cluster" | "place" | "story" | "";
+type Panel = "places" | "cluster" | "place" | "story" | "";
 type View = {panel: Panel; location?: string; story?: string; cluster?: string[]};
-type Snapshot = {view: View; filter: typeof clear; camera?: Camera; focus?: string; scroll: number; expanded: boolean};
+type Snapshot = {view: View; filter: typeof clear; camera?: Camera; width?: number; focus?: string; scroll: number; expanded: boolean};
 const empty: string[] = [];
 const clear = {q:"",section:"",topic:"",type:"",author:""};
 const preferenceKey = "avangarda.map.character.";
@@ -42,11 +43,19 @@ function Preview({entry, lang}: {entry:Entry; lang:Lang}) {
       {video.poster && <EditorialPhoto src={video.poster} alt={entry.imageAlt || ""} onError={video.onPosterError}/>}
       {video.frame}
     </div>}
-    <div className={styles.video}>{video.trigger}</div>
-    <small>{entry.sectionLabel} · {entry.date}</small>
+    <div className={styles.meta}>
+      <small>{entry.sectionLabel}</small>
+      {entry.date && <time>{entry.date}</time>}
+    </div>
     <h3>{entry.title}</h3>
-    {entry.author && <strong>{entry.author}</strong>}
+    {entry.authors.length ? <div className={styles.byline}>
+      {entry.authors.map(author=><span key={author.id}>
+        {author.photoUrl && <EditorialPhoto src={author.photoUrl} width={36} height={36} alt=""/>}
+        <bdi>{author.name}</bdi>
+      </span>)}
+    </div> : entry.author && <strong>{entry.author}</strong>}
     {entry.intro && <p>{entry.intro}</p>}
+    {video.trigger && <div className={styles.video}>{video.trigger}</div>}
     <a className={styles.action} href={entry.href}>{mapLabels(lang)[entry.type]} <Icon name="go"/></a>
   </>;
 }
@@ -73,7 +82,8 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
   const filtered = Object.values(filter).some(Boolean);
   const authors = useMemo(()=>summarizeMapStories(data.groups.flatMap(g=>g.entries)).authors, [data]);
   const [personId,setPersonId] = useState(initialAuthor);
-  const person = authors.find(a=>a.id===personId) || authors[0];
+  const [dialog,setDialog] = useState<"authors" | "filters" | null>(null);
+  const [fitRevision,setFitRevision] = useState(initialAuthor ? 1 : 0);
 
   useEffect(()=>{
     const saved: Record<string,StoryMapFigure> = {};
@@ -116,7 +126,7 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
   const details = isStory || view.panel==="place";
   const total = isStory ? place?.entries.length || 0 : places.length;
   const index = isStory ? place?.entries.findIndex(e=>e.id===view.story) ?? -1 : places.findIndex(p=>p.slug===view.location);
-  const label = details ? place?.name : view.panel==="filters" ? copy.filtersLabel : view.panel==="authors" ? copy.authorsLabel : ui.places;
+  const label = details ? place?.name || ui.empty : view.panel==="cluster" ? ui.choosePlace : ui.places;
   const heading = copy.label.split(" ");
   const last = heading.pop();
 
@@ -130,23 +140,23 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
   }, [filter,view.location]);
 
   useEffect(()=>{
-    const el = root.current!;
-    const header = document.querySelector("header.site-header");
-    const size=()=>{
-      const height = full ? 0 : header?.getBoundingClientRect().height || 0;
-      const viewport = window.visualViewport;
-      el.style.setProperty("--available",Math.round((viewport && viewport.scale===1 ? viewport.height : innerHeight)-height)+"px");
+    // A phone keyboard can shrink the visual viewport without changing dvh.
+    const viewport = window.visualViewport;
+    const screen = root.current?.closest<HTMLElement>("."+styles.screen);
+    const size = () => {
+      if (viewport?.scale===1) screen?.style.setProperty("--viewport",viewport.height+"px");
+      else screen?.style.removeProperty("--viewport");
     };
-    const observer = new ResizeObserver(size);
-    if (header) observer.observe(header);
+    const wide = window.matchMedia("(min-width:741px)");
+    const orient = () => { if (wide.matches) setExpanded(false); };
     size();
-    window.addEventListener("resize",size);
-    window.visualViewport?.addEventListener("resize",size);
+    wide.addEventListener("change",orient);
+    viewport?.addEventListener("resize",size);
     return ()=>{
-      observer.disconnect(); window.removeEventListener("resize",size);
-      window.visualViewport?.removeEventListener("resize",size);
+      wide.removeEventListener("change",orient);
+      viewport?.removeEventListener("resize",size);
     };
-  },[full]);
+  },[]);
 
   useEffect(()=>{
     if (!expanded || !panel.current || !close.current) return;
@@ -156,7 +166,7 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
   function snapshot(): Snapshot {
     const node = document.activeElement;
     const focus = node instanceof HTMLElement ? node.dataset.focus || node.dataset.mapPin : undefined;
-    return {view, filter, camera:controls.current?.capture(),focus,scroll:panel.current?.scrollTop || 0,expanded};
+    return {view, filter, camera:controls.current?.capture(),width:root.current?.clientWidth,focus,scroll:panel.current?.scrollTop || 0,expanded};
   }
   function restore(all=false) {
     const origin = stack.current.find(snapshot=>snapshot.view.panel==="story");
@@ -164,10 +174,16 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
     if (all) stack.current=[];
     if (all && origin) setFilter(origin.filter);
     else if (previous?.view.panel==="story") setFilter(previous.filter);
-    setView(previous?.view || {panel:""});
-    setExpanded(previous?.expanded || false);
+    const targetView = !all && previous ? previous.view : {panel:"" as const};
+    setView(targetView);
+    setExpanded(!all && !!previous?.expanded && matchMedia("(max-width:740px)").matches);
     requestAnimationFrame(()=>{
-      if (previous?.camera) controls.current?.restore(previous.camera);
+      // A camera captured on a wide display can put all pins offscreen in portrait.
+      if (previous?.camera && previous.width===root.current?.clientWidth) controls.current?.restore(previous.camera);
+      else if (!targetView.panel) {
+        if (filtered) controls.current?.results();
+        else controls.current?.overview();
+      }
       if (panel.current) panel.current.scrollTop=previous?.scroll || 0;
       // Leaflet's zoomend can rebuild a cluster after React has restored the
       // panel. Wait for its button, without interrupting a new user action.
@@ -181,17 +197,49 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
           requestAnimationFrame(refocus);
           return;
         }
-        (target || close.current || search.current)?.focus({preventScroll:true});
+        const nextFocus = target || close.current || search.current;
+        if (nextFocus===search.current && matchMedia("(pointer:coarse)").matches) return;
+        nextFocus?.focus({preventScroll:true});
       });
     });
   }
   function open(next: View, keepFocus=false) {
     stack.current.push(snapshot());
-    setExpanded(false); setView(next);
+    const origin = document.activeElement?.getBoundingClientRect();
+    setExpanded(next.panel==="story" && window.matchMedia("(max-width:740px)").matches);
+    setView(next);
     requestAnimationFrame(()=>{
       if (panel.current) panel.current.scrollTop=0;
       if (!keepFocus) close.current?.focus({preventScroll:true});
+      if (!keepFocus && panel.current && origin && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
+        const rect = panel.current.getBoundingClientRect();
+        const center = (origin.left+origin.width/2-rect.left)+"px "+(origin.top+origin.height/2-rect.top)+"px";
+        const radius = 2*Math.hypot(innerWidth,innerHeight);
+        panel.current.animate([
+          {clipPath:"circle(1px at "+center+")",opacity:.3},
+          {clipPath:"circle("+radius+"px at "+center+")",opacity:1}
+        ], {duration:480,easing:"cubic-bezier(.2,.8,.25,1)"});
+      }
     });
+  }
+  function back() {
+    const previous = stack.current.at(-1)?.view;
+    if (isStory && place && previous?.panel!=="place") {
+      setView({panel:"place",location:place.slug});
+    } else if (!isStory && (!previous?.panel || previous.panel==="story" && !place)) {
+      setView({panel:"places"});
+    } else return restore();
+    setExpanded(false);
+    if (panel.current) panel.current.scrollTop=0;
+    close.current?.focus({preventScroll:true});
+  }
+  function applyFilters(value: typeof clear) {
+    setDialog(null);
+    setExpanded(false);
+    setFilter(value); setPersonId(value.author);
+    stack.current=[];
+    setView({panel:""});
+    setFitRevision(revision=>revision+1);
   }
   function directory(next: Panel) {
     if (view.panel===next) return restore(true);
@@ -213,10 +261,10 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
     if (panel.current) panel.current.scrollTop=0;
   }
   function reset() {
-    setFilter(clear); setPersonId(""); setExpanded(false);
+    setFilter(clear); setPersonId(""); setExpanded(false); setDialog(null); setFitRevision(0);
     setView({panel:""}); stack.current=[];
     controls.current?.overview();
-    search.current?.focus({preventScroll:true});
+    if (!matchMedia("(pointer:coarse)").matches) search.current?.focus({preventScroll:true});
   }
   function updateSearch(q:string) {
     setFilter({...filter,q});
@@ -226,7 +274,7 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
   }
   useEffect(()=>{
     function keys(e:KeyboardEvent) {
-      if (e.defaultPrevented || e.metaKey || e.altKey || e.ctrlKey || !root.current?.contains(e.target as Node)) return;
+      if (dialog || e.defaultPrevented || e.metaKey || e.altKey || e.ctrlKey || !root.current?.contains(e.target as Node)) return;
       if (e.key==="Escape") {
         if (expanded) return;
         if (view.panel) restore();
@@ -255,17 +303,16 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
   function linkStory(story:Entry,group:Group) {
     return <button className={styles.row} key={story.id} data-focus={"story-"+story.id}
       onClick={()=>open({panel:"story",location:group.slug,story:story.id})}>
-      {story.imageUrl && <EditorialPhoto loading="lazy" src={story.imageUrl} alt=""/>}
-      <span><small>{story.sectionLabel} · {story.date}</small>{story.title}</span>
-      <Icon name="go" size={16}/>
+      {story.imageUrl && <span className={styles.thumb}>
+        <EditorialPhoto loading="lazy" src={story.imageUrl} alt=""/>
+        <Icon name={story.type} size={16}/>
+      </span>}
+      <span><small>{story.sectionLabel} · {story.date}</small>{story.title}
+        {story.author && <small>{story.author}</small>}
+      </span>
+      <Icon name={rtl?"prev":"next"} size={16}/>
     </button>;
   }
-  const authorChoice = <select aria-label={copy.authorsLabel} value={filter.author} onChange={e=>{
-    setFilter({...filter,author:e.target.value}); setPersonId(e.target.value);
-  }}>
-    <option value="">{ui.allAuthors}</option>
-    {authors.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
-  </select>;
   return <section ref={root} className={styles.map} aria-label={copy.mapStageLabel}
     data-full={full || undefined} data-open={view.panel || undefined} data-expanded={expanded || undefined}>
     <div className={styles.heading}>
@@ -283,12 +330,23 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
         </label>
         <div className={styles.buttons}>
           {tools.map(t=><button key={t.key} data-focus={t.key} aria-label={t.title}
-            aria-expanded={view.panel===t.key} data-filtered={t.key==="filters" && filtered}
-            onClick={()=>directory(t.key)}><Icon name={t.icon} size={17}/><span>{t.title}</span></button>)}
+            aria-expanded={t.key==="places" ? view.panel==="places" : dialog===t.key}
+            aria-haspopup={t.key==="places"?undefined:"dialog"} data-filtered={t.key==="filters" && filtered}
+            onClick={()=>t.key==="places" ? directory("places") : setDialog(t.key)}><Icon name={t.icon} size={17}/><span>{t.title}</span></button>)}
         </div>
       </div>
     </div>
 
+    {dialog==="authors" && <StoryMapAuthorDialog lang={lang} authors={authors}
+      initialId={personId || author?.id || ""} figureFor={figureFor} onClose={()=>setDialog(null)}
+      onChoose={(person,figure)=>{
+        setPersonId(person.id);
+        setChoices(previous=>({...previous,[person.id]:figure}));
+        try {localStorage.setItem(preferenceKey+person.id,figure);} catch { /* In-memory choice remains active. */ }
+      }}
+      onApply={person=>applyFilters({...clear,author:person.id})}/>}
+    {dialog==="filters" && <StoryMapFilterDialog lang={lang} authors={authors} data={data}
+      initial={filter} onApply={value=>applyFilters({...filter,...value})} onClose={()=>setDialog(null)} onClear={reset}/>}
     <button className={styles.full} data-map-ui="" aria-label={full?ui.exit:ui.full} title={full?ui.exit:ui.full}
       aria-pressed={full} onClick={()=>setFull(!full)}><Icon name={full?"close":"expand"}/></button>
     <nav className={styles.controls} data-map-ui="" aria-label={copy.mapStageLabel}>
@@ -301,15 +359,24 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
     {view.panel ? <aside className={styles.panel} data-map-ui="" ref={panel}
       aria-label={label} role={expanded?"dialog":undefined} aria-modal={expanded || undefined}>
       <div className={styles.bar}>
-        {stack.current.length>1 && <button aria-label={ui.back} onClick={()=>restore()}><Icon name={rtl?"next":"prev"}/></button>}
-        <h2 aria-live="polite">{label}</h2>
-        {details && total>1 && <>
-          <button aria-label={ui.previous} onClick={()=>move(-1)}><Icon name={rtl?"next":"prev"}/></button>
-          <small>{index+1}/{total}</small>
-          <button aria-label={ui.next} onClick={()=>move(1)}><Icon name={rtl?"prev":"next"}/></button>
-        </>}
-        <button className={styles.expand} aria-label={expanded?ui.shrink:ui.expand} onClick={()=>setExpanded(!expanded)}><Icon name={expanded?"down":"up"}/></button>
-        <button ref={close} aria-label={copy.closeLabel} onClick={()=>restore(true)}><Icon name="close"/></button>
+        <div className={styles.toolbar}>
+          {details ? <button className={styles.back} aria-label={ui.back} onClick={back}>
+            <Icon name={rtl?"next":"prev"} size={17}/>{isStory ? ui.placeStories : ui.allPlaces}
+          </button> : <h2>{label} <sup>{places.length}</sup></h2>}
+          <button className={styles.expand} aria-label={expanded?ui.shrink:ui.expand} onClick={()=>setExpanded(!expanded)}><Icon name={expanded?"down":"up"}/></button>
+          <button ref={close} aria-label={copy.closeLabel} onClick={()=>restore(true)}><Icon name="close"/></button>
+        </div>
+        {details && <div className={styles.location}>
+          <div aria-live="polite">
+            <h2>{label}</h2>
+            <small>{isStory ? ui.preview : getStoryMapCountLabel(place?.totalCount || 0,lang)}</small>
+          </div>
+          {total>1 && <>
+            <button aria-label={ui.previous} onClick={()=>move(-1)}><Icon name={rtl?"next":"prev"}/></button>
+            <span className={styles.ordinal}>{index+1}/{total}</span>
+            <button aria-label={ui.next} onClick={()=>move(1)}><Icon name={rtl?"prev":"next"}/></button>
+          </>}
+        </div>}
       </div>
       <div className={styles.content}>
         {!details && <>
@@ -321,34 +388,6 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
           {(!groups.length || (view.panel==="cluster" && !places.length)) && <p role="status">{ui.empty}</p>}
         </>}
         {details && !place && <><p role="status">{ui.empty}</p><button className={styles.clear} onClick={reset}>{ui.clear}</button></>}
-        {view.panel==="filters" && <>
-          <select aria-label={copy.allSections} value={filter.section} onChange={e=>setFilter({...filter,section:e.target.value})}>
-            {data.sections.map(s=><option key={s.key} value={s.key}>{s.label}</option>)}
-          </select>
-          <select aria-label={copy.allTopics} value={filter.topic} onChange={e=>setFilter({...filter,topic:e.target.value})}>
-            {data.topics.map(t=><option key={t.slug} value={t.slug}>{t.name}</option>)}
-          </select>
-          {authorChoice}
-        </>}
-        {view.panel==="authors" && <>
-          {authorChoice}
-          {person && <>
-            <label>{ui.character}
-              <select value={person.id} onChange={e=>setPersonId(e.target.value)}>
-                {authors.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-            </label>
-            <div className={styles.characters}>
-              {figures.map(f=><button key={f} aria-pressed={figureFor(person)===f} onClick={()=>{
-                setChoices({...choices,[person.id]:f});
-                try {localStorage.setItem(preferenceKey+person.id,f);} catch { /* In-memory choice remains active. */ }
-              }}>{f==="none"?<Icon name="close"/>:<Figure kind={f}/>}{ui[f]}</button>)}
-            </div>
-            <p>{ui.local}</p>
-          </>}
-        </>}
-        {(view.panel==="authors" || view.panel==="filters") && groups.length>0 &&
-          <button className={styles.action} onClick={()=>open({panel:"places"})}>{ui.places} · {groups.length} <Icon name="list"/></button>}
         {(view.panel==="places" || view.panel==="cluster") && <>
           <div className={styles.sort}>{(["count","alpha"] as const).map(s=>
             <button key={s} aria-pressed={sort===s} onClick={()=>setSort(s)}>{ui[s]}</button>)}</div>
@@ -360,13 +399,12 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
           {filter.q && view.panel==="places" && stories.map(s=>linkStory(s,groups.find(g=>g.entries.some(e=>e.id===s.id))!))}
         </>}
         {place && !current && <>
-          <small>{getStoryMapCountLabel(place.totalCount,lang)}</small>
           {place.entries.map(s=>linkStory(s,place))}
-          <a className={styles.action} href={place.archiveHref}>{copy.showAllFromLocation} <Icon name="go"/></a>
+          <a className={styles.action} href={place.archiveHref}>{ui.archive} <Icon name="go"/></a>
         </>}
         {current && <>
           <Preview key={current.id} entry={current} lang={lang}/>
-          <small>{ui.related}</small>
+          {(current.locationSlugs?.length || 0)>1 && <><small>{ui.related}</small>
           <div className={styles.sort}>
             {data.groups.filter(g=>g.locationSlugs.some(slug=>current.locationSlugs?.includes(slug))).map(g=>
               <button key={g.slug} aria-pressed={place?.slug===g.slug} data-focus={"related-"+g.slug}
@@ -374,7 +412,7 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
                   if (!groups.some(p=>p.slug===g.slug)) setFilter({...filter,q:""});
                   select([g.slug]);
                 }}>{g.name}</button>)}
-          </div>
+          </div></>}
         </>}
       </div>
     </aside> : featured && featuredPlace ?
@@ -384,7 +422,7 @@ export function StoryMapExplorer({lang,copy,data,initialQuery,initialLocation,in
         <span><small>{featuredPlace.name}</small><strong>{featured.title}</strong></span><Icon name={rtl?"prev":"next"}/>
       </button> :
       <button className={styles.feature} data-map-ui="" onClick={reset}>{filtered?ui.empty+" · "+ui.clear:copy.emptyTitle}</button>}
-    <StoryMapLeafletMap groups={groups} active={active?.slug || ""} selected={place?.slug || ""}
+    <StoryMapLeafletMap fitRevision={fitRevision} groups={groups} active={active?.slug || ""} selected={place?.slug || ""}
       cluster={view.cluster || empty} copy={copy} controls={controls} onSelect={select} figure={figureFor(author)} rtl={rtl}/>
     <div className={styles.credits} data-map-ui="" dir="ltr">
       © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>

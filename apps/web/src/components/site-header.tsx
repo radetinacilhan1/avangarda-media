@@ -5,6 +5,7 @@ import { HeaderClock } from "@/components/header-clock";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { MobileHeaderMenu } from "@/components/mobile-header-menu";
 import { MastheadSearch } from "@/components/masthead-search";
+import { MapHeaderOptions } from "@/components/site-header-map-options";
 import { LiveSignalStrip } from "@/components/live-signal-strip";
 import { getHeaderContent, getHeaderSignal } from "@/lib/header-content";
 import { SocialLinks } from "@/components/social-links";
@@ -55,6 +56,7 @@ function mastheadQuote(text = "") {
 
 export async function SiteHeader({ lang, currentPath, activeNav = null, eyebrow, searchQuery = "" }: SiteHeaderProps) {
   const t = getDictionary(lang);
+  const mapHeader = currentPath === "/mapa";
   const { quote: editorialQuote, ticker } = currentPath === "/"
     ? await getHeaderContent(lang)
     : { ...await getHeaderSignal(lang), ticker: [] };
@@ -94,9 +96,24 @@ export async function SiteHeader({ lang, currentPath, activeNav = null, eyebrow,
     { key: "about", href: aboutGroup.href, label: aboutGroup.label, children: aboutGroup.children }
   ];
 
+  const utility = (
+    <div className={mast.strip}>
+      {quote && <p className={mast.quote}><span aria-hidden="true">“</span><bdi>{quote}</bdi></p>}
+      <div className={mast.time}><HeaderClock lang={lang} /></div>
+      <LanguageSwitcher currentPath={currentPath} activeLang={lang} />
+      <ThemeSwitcher lang={lang} masthead />
+      <a href={withLang("/podrzi", lang)} className={mast.support}>
+        {support}
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 19 19 5M5 5h14v14" />
+        </svg>
+      </a>
+    </div>
+  );
+
   return (
     <>
-      <header className={`site-header site-header--${lang} ${mast.header}`}>
+      <header className={`site-header site-header--${lang} ${mast.header}${mapHeader ? " " + mast.mapHeader : ""}`}>
         <div className={`site-header__inner ${mast.inner}`}>
           <BrandLockup href={withLang("/", lang)} eyebrow={eyebrow || t.brandEyebrow} />
 
@@ -111,20 +128,7 @@ export async function SiteHeader({ lang, currentPath, activeNav = null, eyebrow,
             searchQuery={searchQuery}
             clock={<HeaderClock lang={lang} />}
             socialLinks={<SocialLinks lang={lang} />}
-            desktopUtility={
-              <div className={mast.strip}>
-                {quote && <p className={mast.quote}><span aria-hidden="true">“</span><bdi>{quote}</bdi></p>}
-                <div className={mast.time}><HeaderClock lang={lang} /></div>
-                <LanguageSwitcher currentPath={currentPath} activeLang={lang} />
-                <ThemeSwitcher lang={lang} masthead />
-                <a href={withLang("/podrzi", lang)} className={mast.support}>
-                  {support}
-                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M5 19 19 5M5 5h14v14" />
-                  </svg>
-                </a>
-              </div>
-            }
+            desktopUtility={mapHeader ? <MapHeaderOptions lang={lang}>{utility}</MapHeaderOptions> : utility}
           />
 
           <div className={`site-header__bottomline ${mast.bottomline}`}>

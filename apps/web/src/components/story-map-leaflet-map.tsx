@@ -13,9 +13,11 @@ export type MapControl = {
   capture: () => Camera;
   restore: (value: Camera) => void;
   zoom: (by: number) => void;
+  results: () => void;
   overview: (world?: boolean) => void;
 };
 type Props = {
+  fitRevision: number;
   groups: Group[];
   active: string;
   selected: string;
@@ -146,24 +148,28 @@ function placePins(root: HTMLElement, layer: HTMLElement, map: LeafletMap, pins:
       if (actor) actor.style.visibility = "hidden";
       continue;
     }
-    const actorBox = actor && [0,-36,36,-56,56].map(dx=>box(x+dx,y-66,48,58)).find(free);
+    const actorBox = actor && [[0,-66],[-36,-66],[36,-66],[-56,-66],[56,-66],[-59,-8],[59,-8]]
+      .map(([dx,dy])=>box(x+dx,y+dy,48,58)).find(free);
     if (actor) {
       actor.style.visibility = actorBox ? "visible" : "hidden";
       if (actorBox) {
         actor.style.left = (actorBox.left-x+22)+"px";
+        actor.style.top = (actorBox.top-y+22)+"px";
         occupied.push(actorBox);
       }
     }
-    const labelBox = [1,-1].map(dy=>box(x,y+dy*(31+h/2),w,h)).find(free);
+    const labelBox = [0,-.36,.36].flatMap(dx=>[1,-1].map(dy=>box(x+dx*w,y+dy*(31+h/2),w,h)))
+      .concat([-1,1].map(dx=>box(x+dx*(36+w/2),y,w,h))).find(free);
     label.style.visibility = labelBox ? "visible" : "hidden";
     if (labelBox) {
+      label.style.left = (labelBox.left+w/2-x+22)+"px";
       label.style.top = (labelBox.top-y+22)+"px";
       occupied.push(labelBox);
     }
   }
 }
 
-export function StoryMapLeafletMap({groups, active, selected, cluster, copy, controls, onSelect, figure, rtl}: Props) {
+export function StoryMapLeafletMap({fitRevision, groups, active, selected, cluster, copy, controls, onSelect, figure, rtl}: Props) {
   const tiles = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const [instance,setInstance] = useState<{map:LeafletMap; leaflet: typeof import("leaflet")}>();
@@ -199,11 +205,17 @@ export function StoryMapLeafletMap({groups, active, selected, cluster, copy, con
       let mode: "start" | "world" | "focus" | "free" = "start";
       const overview = (world=false) => {
         mode = world ? "world" : "start";
-        const {width:w,height:h} = measure(root);
+        const {width:w,height:h,top:origin} = root.getBoundingClientRect();
         const mobile = w<=740;
-        const scale = Math.min(w/5.7, (h-(mobile?190:75))/4.72,156);
+        // On phones, center the Balkans in the usable strip between the tools and the card.
+        const tools = mobile && root.querySelector<HTMLElement>('[data-focus="search"]')?.closest("[data-map-ui]");
+        const card = mobile && root.querySelector('[data-focus="featured"]');
+        const top = tools && tools.clientHeight ? tools.getBoundingClientRect().bottom-origin : 0;
+        const bottom = card && card.clientHeight ? card.getBoundingClientRect().top-origin : h;
+        const scale = Math.min(w/5.4, mobile ? (bottom-top)/4.65 : (h-75)/4.72,156);
+        const x = mobile ? (rtl ? .54 : .46) : (rtl ? .4 : .6);
         aim(world?22:44,world?10:19.84,world?Math.log2(w/256):Math.log2(Math.max(25,scale)*360/256),
-          w*(mobile || world ? .5 : rtl ? .4 : .6),h*(mobile ? .53 : .51));
+          w*(world ? .5 : x),mobile ? (top+bottom)/2 : h*.51);
       };
       overview();
       let clusterZoom = map.getZoom();
@@ -224,6 +236,16 @@ export function StoryMapLeafletMap({groups, active, selected, cluster, copy, con
         capture: () => ({lat:map.getCenter().lat,lng:map.getCenter().lng,zoom:map.getZoom()}),
         restore: v => { mode="free"; map.stop().setView([v.lat,v.lng],v.zoom,{animate:false}); },
         zoom: by => { mode="free"; map.stop().setZoom(map.getZoom()+by); },
+        results: () => {
+          const {groups} = view.current;
+          if (!groups.length) return overview();
+          mode="free";
+          const area = focusArea(measure(root));
+          const bounds = leaflet.latLngBounds(groups.map(g=>[g.latitude,g.longitude] as [number,number]));
+          const point = bounds.getCenter();
+          const padding = map.getSize().subtract(leaflet.point(Math.max(50,area.w-90),Math.max(50,area.h-90)));
+          aim(point.lat,point.lng,Math.min(8.5,map.getBoundsZoom(bounds,false,padding)),area.x,area.y);
+        },
         overview
       };
       let frame = 0, resize = false;
@@ -294,6 +316,9 @@ export function StoryMapLeafletMap({groups, active, selected, cluster, copy, con
     paints.current = pins;
     if (instance && layer.current) placePins(layer.current.parentElement!,layer.current,instance.map,pins);
   }, [instance,pins,figure]);
+  useEffect(() => {
+    if (instance && fitRevision && !view.current.selected) controls.current?.results();
+  }, [controls,instance,fitRevision]);
   useEffect(() => {
     if (instance && (selected || cluster.length)) redraw.current?.();
   }, [instance, selected, cluster]);

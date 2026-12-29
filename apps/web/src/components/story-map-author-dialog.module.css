@@ -1,0 +1,175 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(480px, 94vw);
+  max-width: none;
+  max-height: 92vh;
+  max-height: 92dvh;
+  padding: 30px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #797a74 #161715;
+  background: #161715;
+  border: 1px solid #444;
+  color: var(--white, #f7f5ed);
+  color-scheme: dark;
+  text-align: start;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+  font: 400 15px/1.4 var(--av-sans);
+}
+.dialog::backdrop { background: #000a; }
+
+.dialog .close {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 6px;
+  width: 44px;
+  height: 44px;
+}
+.dialog .close:hover { color: var(--gold); background: #ffffff12; }
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-inline-end: 40px;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.eyebrow::before {
+  content: "";
+  height: 1em;
+  border-inline-start: 3px solid currentColor;
+}
+.dialog .title {
+  margin: 14px 0 24px;
+  font: 400 36px/1.08 var(--av-serif);
+  letter-spacing: -.05em;
+}
+.dialog:dir(rtl) :is(.eyebrow, .title) { letter-spacing: normal; }
+.field {
+  display: block;
+  margin-block: 17px;
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.dialog .field select {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: 7px;
+  padding: 0 12px;
+  font-size: 16px;
+  background: #282926;
+  color: white;
+  border: 1px solid #696a66;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.dialog .choice {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  min-height: 109px;
+  min-width: 0;
+  padding: 7px;
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: center;
+  border: 1px solid #52534e;
+}
+.choice svg:not([width]) { width: 54px; height: 70px; overflow: visible; }
+.dialog .choice[aria-pressed="true"], .dialog .apply, .dialog .type[aria-pressed="true"] {
+  background: var(--gold);
+  color: #0f100f;
+}
+.dialog .choice[aria-pressed="true"] { border-color: var(--gold); }
+.dialog .note {
+  margin-block: 16px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #cecec8;
+}
+.dialog .apply {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 18px;
+  text-align: start;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.types { display: grid; gap: 6px; }
+.dialog .type {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 12px;
+  min-height: 44px;
+  font-size: 15px;
+  text-align: start;
+  border: 1px solid #ffffff30;
+}
+.type b { margin-inline-start: auto; }
+.actions {
+  display: flex;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.dialog .clear {
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+}
+@media (hover: hover) {
+  .dialog .choice:hover, .dialog .apply:hover { background: #ffdf69; color: #121310; }
+  .dialog .clear:hover { color: var(--gold); }
+  .dialog .type[aria-pressed="false"]:hover { border-color: var(--gold); }
+}
+@media (max-width: 740px) {
+  .dialog { padding: 24px 19px; }
+  .dialog .title { font-size: clamp(28px, 8vw, 36px); }
+}
+@media (max-width: 380px) {
+  .dialog { padding-inline: 14px; }
+  .grid { gap: 6px; }
+  .dialog .choice { font-size: 12px; padding-inline: 4px; }
+  .dialog .apply { padding-inline: 12px; }
+}
+@media (max-height: 630px) {
+  .dialog { padding-block: 18px; }
+  .dialog .title { margin-block: 10px 14px; font-size: 28px; }
+  .field { margin-block: 12px; }
+  .dialog .choice { min-height: 82px; }
+  .choice svg:not([width]) { height: 47px; width: 37px; }
+  .dialog .note { margin-block: 12px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] { animation: enter .18s ease-out; }
+  .dialog[open]::backdrop { animation: fade .18s ease-out; }
+  @keyframes enter { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+  @keyframes fade { from { opacity: 0; } }
+}

@@ -29,6 +29,12 @@ Ovaj list popunjava Codex u lokalnoj radnoj kopiji po završetku svake faze. Pri
 - Završene su varijante Na terenu, Bioskop i Potpis na postojećim adresama. Sve tri koriste objavljene podatke. Nema uvoza sadržaja iz demonstracije.
 - Strapi bira video za karticu iz izričitog polja ili lokalizovanog teksta. Urednici mogu menjati polje Lik na mapi u profilu autora. Čitalački izbor ostaje u pregledaču.
 - Prošle su izgradnja CMS-a, provere tipova i stila koda, 38 veb provera i devet CMS provera. U Edge-u je provereno 73 rasporeda mape, 19 stanja pomeranja i zumiranja, 56 prikaza intervjua i 192 prikaza kolumni. Snimci i zapisnici su u lokalnom folderu .qa.
-- Produkcijska objava je odobrena u razgovoru. Potvrditi obe izgradnje i proveriti javne stranice posle slanja.
+- Objavljeno 29. decembra 2026. Izdanje 9188017 je aktivno na Vercelu i Renderu. Na produkciji su prošle 24 adrese na po dve širine. Strapi za mapu vraća previewVideo i mapFigure, bez uredničkih napomena. Produkcijski YouTube plejer potvrdio je puštanje i pauzu. Snimci i izveštaj su u .qa/mik i u paketu Avangarda-20261229.
+
+## Mapa priča preko celog prozora · 29. decembar 2026.
+
+- Samo stranica mape popunjava prozor bez podnožja i skrolovanja dokumenta. Zaglavlje na računaru ima jedan red. Vreme, citat, jezik, tema i podrška otvaraju se preko oznake jezika. Zaglavlje na telefonu ostaje isto.
+- Na mapi su proširena pretraga, poravnate komande i dorađeno kadriranje. Autori i filteri otvaraju zasebne dijaloge. Pregled priče sadrži fotografiju, datum, rubriku, potpis, povratak na priče mesta i vezu ka celom sadržaju. Mapa koristi iste izvore iz Strapi-ja.
+- Lokalno je prošlo 38 provera veb aplikacije, provera tipova i ESLint. Test u Edge-u obuhvatio je osam jezika, 100 stanja mape, 19 provera pomeranja i zumiranja i 10 provera zaglavlja i podnožja. Snimci i izveštaji su lokalno u .qa, sa oznakom m2.
 
 U ovu belešku nemoj unositi lozinke, sadržaj tajnih promenljivih, stvarne imejlove čitalaca ili privatne podatke.
