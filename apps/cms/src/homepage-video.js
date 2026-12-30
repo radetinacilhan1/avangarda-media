@@ -72,13 +72,13 @@ function homepageFeed(query) {
   };
 }
 
-// The interview shelf and story map ask for a bounded selection of public
+// The interview shelf, Front and story map ask for a bounded selection of public
 // cards. Extract video on the server instead of returning all article bodies.
 // hideHomepageVideo applies only to the homepage.
 function previewFeed(query) {
   const { fields, pagination, filters } = query;
   const pageSize = Number(pagination?.pageSize);
-  if (filters?.section?.$eq !== "interview" && !isStoryMapSelection(query)) return null;
+  if (!["interview", "front"].includes(filters?.section?.$eq) && !isStoryMapSelection(query)) return null;
   if (!Array.isArray(fields) || !["title", "subtitle", "videoEmbedUrl"].every(name => fields.includes(name)) ||
       fields.some(name => /^(?:content(?:_|$)|hideHomepageVideo$|signalText$|\*$)/.test(name)) ||
       !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||

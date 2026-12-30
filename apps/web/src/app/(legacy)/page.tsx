@@ -941,10 +941,8 @@ export default async function HomePage({ searchParams }: { searchParams: Record<
 
           <SignalBlock
             lang={lang}
-            label={t.signalLabel}
             title={t.homepageSignalTitle}
             signals={homepageSignals}
-            ctaLabel={t.signalContextCta}
             variant="homepage"
           />
 

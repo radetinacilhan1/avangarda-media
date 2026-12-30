@@ -18,6 +18,7 @@ const copy = {
 } satisfies Record<Lang, string[]>;
 
 type Figure = {
+  method?: string; note?: string;
   id: string; topic: string; title: string; region?: string; year?: string; date?: string;
   period?: string; aiData?: unknown;
   description: string; source: string; sourceUrl?: string; href?: string;
@@ -101,7 +102,15 @@ function Graphic({ data, lang, unit }: { data: FigureGraphic; lang: Lang; unit: 
   </div>;
 }
 
-export function HomepageFigures({ items, title, lang }: { items: Figure[]; title: string; lang: Lang }) {
+const details = {
+  sr: ["Obrada", "Napomena"], en: ["Method", "Note"], tr: ["Yöntem", "Not"],
+  fr: ["Méthode", "Note"], de: ["Methode", "Hinweis"], es: ["Método", "Nota"],
+  el: ["Μεθοδολογία", "Σημείωση"], ar: ["المنهجية", "ملاحظة"]
+} satisfies Record<Lang, string[]>;
+
+export function HomepageFigures({ items, title, lang, variant = "homepage" }: {
+  items: Figure[]; title: string; lang: Lang; variant?: "homepage" | "section" | "article";
+}) {
   const [active, setActive] = useState<string>();
   const item = items.find(row => row.id === active) ?? items[0];
   if (!item) return null;
@@ -110,12 +119,13 @@ export function HomepageFigures({ items, title, lang }: { items: Figure[]; title
   const size = Math.max(1, Array.from(number).length + (compact ? (separator.length + unit.length) * .8 : 0) + (prefix === "%" ? .8 : 0));
   const source = item.source || sourceLabel;
   const sourceTitle = [source, item.date].filter(Boolean).join(", ");
-  const heading = ({ tr: "Hikâyeyi açan sayılar", fr: "Les chiffres qui ouvrent le récit", de: "Zahlen, die die Geschichte öffnen" } as Partial<Record<Lang, string>>)[lang] || title;
+  const heading = variant === "article" ? title : ({ tr: "Hikâyeyi açan sayılar", fr: "Les chiffres qui ouvrent le récit", de: "Zahlen, die die Geschichte öffnen" } as Partial<Record<Lang, string>>)[lang] || title;
 
   return (
-    <section className={styles.frame} data-home-figures="">
+    <section className={styles.frame} data-home-figures={variant === "homepage" ? "" : undefined}
+      data-figures={variant === "homepage" ? undefined : variant}>
       <div className={styles.header}>
-        <h2>{heading.replace(/\.$/, "")}<span>.</span></h2>
+        <h2>{heading.replace(/\.$/, "")}<span aria-hidden="true">.</span></h2>
         <div className={styles.options} role="group" aria-label={choose}>
           {items.map(row => (
             <button key={row.id} type="button" aria-pressed={row.id === item.id} title={row.title}
@@ -141,6 +151,7 @@ export function HomepageFigures({ items, title, lang }: { items: Figure[]; title
               {!compact && unit ? <span>{unit}</span> : null}
             </div>
           </div>
+          {variant !== "homepage" && <h3>{item.title}</h3>}
           <p>{item.description}</p>
           {item.source || item.sourceUrl || item.href || item.aiData ? (
             <div className={styles.links}>
@@ -149,6 +160,7 @@ export function HomepageFigures({ items, title, lang }: { items: Figure[]; title
                 <a className={styles.source} href={item.sourceUrl} target="_blank" rel="noopener noreferrer"
                   aria-label={sourceLabel + ", " + sourceTitle} title={sourceTitle}>{source}<Arrow external /></a>
               ) : item.source ? <span className={styles.source}>{source}</span> : null}
+              {variant !== "homepage" && item.date && <time className={styles.source}>{item.date}</time>}
               <AiDisclosure value={item.aiData} lang={lang} />
               </div>
               {item.href && <a href={item.href} aria-label={context + ", " + item.topic}>{context}<Arrow /></a>}
@@ -156,6 +168,11 @@ export function HomepageFigures({ items, title, lang }: { items: Figure[]; title
           ) : null}
         </div>
         {graphic && <Graphic data={graphic} lang={lang} unit={unit} />}
+        {(item.method || item.note) && <div className={styles.details}>
+          {[item.method, item.note].map((text, index) => text && <details key={index}>
+            <summary>{details[lang][index]}</summary><p>{text}</p>
+          </details>)}
+        </div>}
       </div>
     </section>
   );

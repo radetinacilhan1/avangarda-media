@@ -23,6 +23,45 @@
 .frame :is(h2, p) { margin: 0; padding: 0; }
 .frame[data-home-metrics] { margin-block-start: 1.5rem; }
 .frame[data-home-figures] { margin-block-start: 2rem; }
+.frame[data-figures="article"] { margin-block: 40px 24px; }
+.frame[data-figures] .header { display: block; padding: 0; }
+.frame[data-figures] .header h2 {
+  font-size: clamp(32px, 3.25vw, 51px);
+  letter-spacing: -.065em;
+  line-height: 1.1;
+  padding-bottom: 19px;
+  border-bottom: 1px solid var(--line);
+}
+.frame[data-figures] .options {
+  gap: 4px clamp(17px, 2.2cqw, 32px);
+  margin-top: 20px;
+}
+.frame[data-figures] .options button { flex: none; max-width: 85%; font-size: 1rem; }
+.frame[data-figures] .options button:focus-visible { outline-offset: -3px; }
+.frame[data-figures] .focus { border-top: none; gap: 20px 6%; padding-block: 32px; }
+.frame[data-figures] .content { min-width: 0; }
+.frame[data-figures] .content h3 {
+  margin: 15px 0 9px;
+  font: 700 clamp(18px,1.9cqw,26px)/1.2 var(--av-sans);
+  color: inherit;
+  letter-spacing: -.04em;
+  text-transform: none;
+}
+.frame[data-figures] .content p { max-width: 62ch; font-size: clamp(16px,1.5cqw,19px); color: var(--muted); }
+.frame[data-figures] .links > div { min-width: 0; }
+.frame[data-figures] .links .source { font-size: 13px; }
+.frame[data-figures] a.source { text-decoration: underline; text-underline-offset: 4px; }
+.frame[data-figures] .links > a { border-bottom: 2px solid var(--highlight); }
+.details { grid-column: 1/-1; }
+.details summary { cursor: pointer; font-weight: 700; padding-block: 11px; }
+.details p { color: var(--muted); max-width: 74ch; white-space: pre-line; }
+.frame[data-figures]:dir(rtl) :is(h2,h3) { letter-spacing: normal; line-height: 1.45; }
+@container numbers (max-width:680px) {
+  .frame[data-figures] .options { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; overscroll-behavior-inline: contain; scrollbar-width: thin; }
+  .frame[data-figures] .options button { font-size: 14px; }
+  .frame[data-figures] .header h2 { font-size: clamp(30px,8.8cqw,40px); }
+  .frame[data-figures] .focus { padding-block: 24px; }
+}
 
 /* Statistics */
 .counters {

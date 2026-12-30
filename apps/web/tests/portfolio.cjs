@@ -69,6 +69,20 @@ async function main() {
   assert.equal((await articles.fetchPortfolioAuthoredArticles(2)).length, 0, "A successful empty canonical result is a real zero");
 
   const member = { id: 2, fullName: "Renamed person", slug: "canonical-profile", role: "Role", shortBio: "Bio", projects: [{ title: "One" }, { title: "Two" }, { title: "Three" }], relatedArticles: [{ id: 900, slug: "curated-only", title: "Curated relationship" }], isActive: true };
+  const entries = [
+    {title:"Undated"}, {title:"First", period:"2025", period_en:"2021"},
+    {title:"November",period:"11/2026"}, {title:"Second",period_ar:"٢٠٢٥"},
+    {title:"Active", period:"2024 — danas"}, {title:"January",period:"10/2025 – 01/2026"}
+  ];
+  const sections = ["experience","education","projects","publications","certifications","trainings","awards"];
+  const dated = {...member,...Object.fromEntries(sections.map(key=>[key,entries]))};
+  response = url => ({data:url.startsWith("/api/team-members") ? [dated] : [], meta:{}});
+  for (const lang of langs) {
+    const profile = await about.fetchTeamMemberBySlug("canonical-profile",lang);
+    for (const key of sections) {
+      assert.deepEqual(Array.from(profile[key],item=>item.title),["Active","November","January","First","Second","Undated"],key+" "+lang);
+    }
+  }
   response = (url) => ({ data: url.startsWith("/api/team-members") ? [member] : published, meta: {} });
   for (const lang of langs) {
     const profile = await about.fetchTeamMemberBySlug("canonical-profile", lang);

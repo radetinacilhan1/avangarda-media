@@ -1,5 +1,5 @@
 import { canonicalAuthorSlug } from "@/lib/author-aliases";
-import { articleDisplayDate, localizeArticle } from "@/lib/content";
+import { articleDisplayDate, localizeArticle, localizeTopic } from "@/lib/content";
 import { homepageCoverFields, type PublishedArticle } from "@/lib/editorial";
 import { buildAuthors, coverText } from "@/lib/homepage-rail";
 import { type Lang, withLang } from "@/lib/i18n";
@@ -18,10 +18,11 @@ export type SectionStory = {
   photo?: PhotoPlacement;
   alt: string;
   videoUrl: string | null;
+  topics?: string[];
   authors: { id: string; name: string; portrait: string; href?: string }[];
 };
 
-type Section = "column" | "interview";
+type Section = "column" | "interview" | "analysis";
 type Story = PublishedArticle & { previewVideo?: Partial<Record<Lang, string | null>> };
 type Byline = { id: number; slug?: string; name: string };
 type Page = { data: unknown[]; meta?: { pagination?: { pageCount?: number } } };
@@ -35,6 +36,7 @@ async function archive(section: Section, lang: Lang) {
     "pagination[pageSize]=60", "sort[0]=publishedAt:desc", "sort[1]=id:desc",
     ...fields.map((field, i) => "fields[" + i + "]=" + field),
     ...homepageCoverFields(lang),
+    ...(section === "analysis" ? ["populate[topics]=*"] : []),
     "populate[authors][fields][0]=name", "populate[authors][fields][1]=slug",
     "populate[authors][populate][publicProfile][fields][0]=slug",
     "populate[authors][populate][photo][fields][0]=url",
@@ -73,6 +75,8 @@ export async function sectionStories(section: Section, lang: Lang): Promise<Sect
     });
     return {
       id: row.id, title: row.title, href: withLang("/a/" + row.slug, lang),
+      topics: section === "analysis" ? unwrapStrapiCollection<Record<string, unknown>>(row.topics)
+        .map(topic => localizeTopic(topic, lang).name?.trim()).filter(Boolean) : undefined,
       intro: row.subtitle || "", date: formatDisplayDate(articleDisplayDate(row), lang),
       image: getStrapiMediaUrl(formats?.large?.url || formats?.medium?.url || row.cover?.url),
       thumbnail: getStrapiMediaUrl(formats?.small?.url || formats?.medium?.url || row.cover?.url),

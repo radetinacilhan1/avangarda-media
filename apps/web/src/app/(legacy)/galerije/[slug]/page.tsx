@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { GalleryLightbox } from "@/components/gallery-lightbox";
+import { Arrow, FrameCounter } from "@/components/gallery-controls";
+import { galleryLabels, galleryFrames, galleryPlace, readFrame } from "@/lib/gallery-reader";
+import { GalleryInfo, GalleryLightbox } from "@/components/gallery-lightbox";
 import { AiDisclosure } from "@/components/editorial-details";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import styles from "@/components/gallery-pages.module.css";
 import {
   fetchGalleryBySlug,
+  fetchGallerySequence,
+  getGalleryHref,
   formatGalleryImageCount,
   getGalleryCopy,
   getGallerySeoDescription,
@@ -56,150 +60,101 @@ export default async function GalleryPage({
   params: { slug: string };
   searchParams: Record<string, string | string[] | undefined>;
 }) {
-  const getCompactMetaLine = (value?: string | null, maxLength = 120) => {
-    if (!value) return null;
-
-    const firstSentence =
-      value
-        .split(/[\n.]+/)
-        .map((part) => part.trim())
-        .find(Boolean) || value;
-
-    if (firstSentence.length <= maxLength) return firstSentence;
-
-    const softBreak = firstSentence.lastIndexOf(",", maxLength);
-    const cutIndex = softBreak > 56 ? softBreak : firstSentence.lastIndexOf(" ", maxLength);
-    const safeIndex = cutIndex > 0 ? cutIndex : maxLength;
-
-    return `${firstSentence.slice(0, safeIndex).trim()}…`;
-  };
-
   const lang = resolveLang(searchParams.lang);
   const t = getDictionary(lang);
   const copy = getGalleryCopy(lang);
-  const gallery = await fetchGalleryBySlug(params.slug, lang);
+  const labels = galleryLabels(lang);
+  const [gallery, sequence] = await Promise.all([
+    fetchGalleryBySlug(params.slug, lang),
+    fetchGallerySequence(lang).catch(() => []),
+  ]);
+  if (!gallery) notFound();
 
-  if (!gallery) {
-    notFound();
-  }
-
-  const copyrightNote = gallery.images
-    .map((image) => image.credit?.copyrightNotice?.trim() || "")
-    .find(Boolean);
-  const introParagraphs = gallery.description
-    ? gallery.description
-        .split(/\n+/)
-        .map((part) => part.trim())
-        .filter(Boolean)
-    : [];
-  const compactLocationLine = getCompactMetaLine(gallery.locationSummary);
-
+  const copyrightNote = gallery.images.find(image => image.credit?.showCredit && image.credit.copyrightNotice)?.credit?.copyrightNotice;
+  const date = formatDisplayDate(gallery.galleryDate || gallery.publishedAt, lang);
+  const place = galleryPlace(gallery.locationSummary);
+  const archive = withLang("/galerije",lang)+"#album-"+gallery.slug;
+  const current = sequence.findIndex(album => album.slug === gallery.slug);
+  const adjacent = (step: number) => sequence[(current + step + sequence.length) % sequence.length];
+  const count = formatGalleryImageCount(gallery.images.length, lang);
   return (
     <>
-      <SiteHeader lang={lang} currentPath={`/galerije/${params.slug}`} activeNav="archive" />
-
-      <main className="site-main">
-        <div className={`page-shell ${styles.shell}`}>
-          <section className={`panel ${styles.detailIntro}`} aria-labelledby="gallery-title">
-            <div className={styles.detailActions}>
-              <a className={styles.backLink} href={withLang("/galerije", lang)}>
-                <span className={styles.backIcon} aria-hidden="true">←</span>
-                {copy.backToArchive}
-              </a>
-            </div>
-
-            <h1 className={styles.detailTitle} id="gallery-title">{gallery.title}</h1>
-
-            <dl className={styles.detailMeta}>
-              {gallery.galleryDate || gallery.publishedAt ? (
-                <div>
-                  <dt>{copy.dateLabel}</dt>
-                  <dd>{formatDisplayDate(gallery.galleryDate || gallery.publishedAt, lang)}</dd>
-                </div>
-              ) : null}
-              {compactLocationLine ? (
-                <div>
-                  <dt>{copy.locationLabel}</dt>
-                  <dd>{compactLocationLine}</dd>
-                </div>
-              ) : null}
-              {gallery.photographerLine ? (
-                <div>
-                  <dt>{copy.photographerLabel}</dt>
-                  <dd>{gallery.photographerLine}</dd>
-                </div>
-              ) : null}
-              <div>
-                <dt className={styles.srOnly}>{copy.label}</dt>
-                <dd>{formatGalleryImageCount(gallery.images.length, lang)}</dd>
-              </div>
-            </dl>
-
-            <div className={styles.detailCopy}>
-              {introParagraphs.length
-                ? introParagraphs.map((paragraph, index) => (
-                    <p key={`${gallery.id}-intro-${index}`}>
-                      {paragraph}
-                    </p>
-                  ))
-                : null}
-            </div>
-
-            <AiDisclosure value={gallery.aiData} lang={lang} />
-            {gallery.topics.length ? (
-              <div className={styles.detailTopics}>
-                {gallery.topics.map((topic) => (
-                  <a key={topic.slug} href={withLang(`/topic/${topic.slug}`, lang)}>
-                    {topic.name}
-                  </a>
-                ))}
-              </div>
-            ) : null}
-          </section>
-
-          <section className={styles.photoStage} aria-labelledby="gallery-photographs-heading">
-            <h2 className={styles.srOnly} id="gallery-photographs-heading">{copy.label}</h2>
-            <GalleryLightbox images={gallery.images} copy={copy} lang={lang} />
-          </section>
-
-          {copyrightNote ? (
-            <section className="panel info-card gallery-copyright-card">
-              <span className="eyebrow">{copy.copyrightLabel}</span>
-              <p>{copyrightNote}</p>
-            </section>
-          ) : null}
-
-          {gallery.relatedArticles.length ? (
-            <section className="section-block gallery-related-articles">
-              <div className="section-header">
-                <div>
-                  <span className="eyebrow">{copy.relatedArticlesLabel}</span>
-                  <h2 className="section-title">{copy.relatedArticlesLabel}</h2>
-                </div>
-              </div>
-
-              <div className="article-next__grid">
-                {gallery.relatedArticles.slice(0, 4).map((article) => (
-                  <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="panel article-card article-card--compact">
-                    <div>
-                      <div className="article-card__meta">
-                        {article.section ? <span>{getSectionLabel(article.section, lang)}</span> : null}
-                        {article.publishedAt ? <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span> : null}
-                        {article.author ? <span>{article.author}</span> : null}
-                      </div>
-                      <h3 className="article-card__title">{article.title}</h3>
-                      {article.subtitle ? <p className="article-card__subtitle">{article.subtitle}</p> : null}
-                    </div>
-                    <span className="button-secondary">{t.readStory}</span>
-                  </a>
-                ))}
-              </div>
-            </section>
-          ) : null}
+      <SiteHeader lang={lang} currentPath={`/galerije/${params.slug}`} activeNav="archive"/>
+      <main id="album" className={styles.shell}>
+        <div className={styles.between}>
+          <a className={styles.backLink} href={archive}><Arrow back/>{labels.all}</a>
+          {current >= 0 && sequence.length>1 && <nav className={styles.steps} aria-label={labels.all} data-album-nav>
+            <a className={styles.box} href={withLang(getGalleryHref(adjacent(-1).slug),lang)} aria-label={labels.prevAlbum+" · "+adjacent(-1).title}><Arrow back/></a>
+            <FrameCounter index={current} length={sequence.length}/>
+            <a className={styles.box} href={withLang(getGalleryHref(adjacent(1).slug),lang)} aria-label={labels.nextAlbum+" · "+adjacent(1).title}><Arrow/></a>
+          </nav>}
         </div>
-      </main>
 
-      <SiteFooter lang={lang} t={t} />
+        <div className={styles.intro}>
+          {(place || date) && <span className={styles.cap}>{[place,date].filter(Boolean).join(" · ")}</span>}
+          <h1 className={styles.detailTitle} id="gallery-title">
+            {gallery.title.trim().replace(/\.+$/u,"")}<span aria-hidden="true">.</span>
+          </h1>
+          <div className={styles.byline}>
+            {gallery.photographerLine && <b>{gallery.photographerLine}</b>}
+            <span>{count}</span>
+            {(gallery.description || gallery.locationSummary) &&
+              <GalleryInfo label={labels.about} close={copy.closeLabel} title={gallery.title}>
+                {gallery.description.split(/\n+/).map(p=>p.trim()).filter(Boolean).map((p,i)=><p key={i}>{p}</p>)}
+                <p>{[gallery.photographerLine,gallery.locationSummary,date].filter(Boolean).join(" · ")}</p>
+              </GalleryInfo>}
+          </div>
+        </div>
+
+        {gallery.images.length ?
+          <GalleryLightbox key={gallery.slug} images={galleryFrames(gallery.images)} title={gallery.title}
+            lang={lang} closeLabel={copy.closeLabel} place={place}
+            initialIndex={readFrame(searchParams.frame, gallery.images.length)}/>
+          : <p>{copy.emptyTitle}</p>}
+        <AiDisclosure value={gallery.aiData} lang={lang}/>
+        {gallery.topics.length>0 && <div className={styles.detailTopics}>
+          {gallery.topics.map(topic => <a key={topic.slug} href={withLang(`/topic/${topic.slug}`,lang)}>{topic.name}</a>)}
+        </div>}
+        <div className={styles.footer}>
+          <a href={archive}>{labels.all}</a>
+          <a href="#album">{labels.top} ↑</a>
+        </div>
+        {copyrightNote ? (
+          <section className="panel info-card gallery-copyright-card">
+            <span className="eyebrow">{copy.copyrightLabel}</span>
+            <p>{copyrightNote}</p>
+          </section>
+        ) : null}
+
+        {gallery.relatedArticles.length ? (
+          <section className="section-block gallery-related-articles">
+            <div className="section-header">
+              <div>
+                <span className="eyebrow">{copy.relatedArticlesLabel}</span>
+                <h2 className="section-title">{copy.relatedArticlesLabel}</h2>
+              </div>
+            </div>
+
+            <div className="article-next__grid">
+              {gallery.relatedArticles.map((article) => (
+                <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="panel article-card article-card--compact">
+                <div>
+                  <div className="article-card__meta">
+                    {article.section ? <span>{getSectionLabel(article.section, lang)}</span> : null}
+                    {article.publishedAt ? <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span> : null}
+                    {article.author ? <span>{article.author}</span> : null}
+                  </div>
+                  <h3 className="article-card__title">{article.title}</h3>
+                  {article.subtitle ? <p className="article-card__subtitle">{article.subtitle}</p> : null}
+                </div>
+                <span className="button-secondary">{t.readStory}</span>
+                </a>
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </main>
+      <SiteFooter lang={lang} t={t}/>
     </>
   );
 }

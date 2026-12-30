@@ -1,4 +1,5 @@
 import { localizeArticle } from "@/lib/content";
+import { chronological, portfolioPeriod } from "@/lib/portfolio-order";
 import type { Lang } from "@/lib/i18n";
 import { withLang } from "@/lib/i18n";
 import { normalizeSerbianLatin } from "@/lib/serbian-latin";
@@ -1293,7 +1294,8 @@ function normalizeTagList(value: unknown, lang: Lang): PortfolioTag[] {
 }
 
 function normalizeEntryList(value: unknown, lang: Lang): PortfolioEntry[] {
-  return unwrapStrapiCollection<LocalizedEntryRecord>(value).flatMap((entry) => {
+  const entries = unwrapStrapiCollection<LocalizedEntryRecord>(value);
+  return chronological(entries, portfolioPeriod).flatMap((entry) => {
     const title = pickLocalizedValue(entry, "title", lang);
     if (!title) return [];
 

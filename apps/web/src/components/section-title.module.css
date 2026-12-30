@@ -1,0 +1,17 @@
+.sectionTitle {
+  margin: 0;
+  font: 700 clamp(36px, 4.6vw, 76px)/1.08 var(--av-display);
+  letter-spacing: -.04em;
+  text-transform: uppercase;
+  color: inherit;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sectionTitle > span {
+  color: var(--section-title-accent, #ffd12d);
+}
+.sectionTitle:dir(rtl) {
+  font-family: var(--av-sans);
+  letter-spacing: normal;
+  line-height: 1.35;
+}

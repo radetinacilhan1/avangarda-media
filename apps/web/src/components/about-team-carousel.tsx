@@ -1,151 +1,122 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { EditorialPhoto } from "./editorial-photo";
+import styles from "./about-newsroom.module.css";
 
-import type { TeamMember } from "@/lib/about";
-import type { Lang } from "@/lib/i18n";
-import { isRtlLang, withLangPrefix } from "@/lib/i18n";
-
-type AboutTeamCarouselProps = {
-  lang: Lang;
-  members: TeamMember[];
-  portfolioLabel: string;
-  previousLabel: string;
-  nextLabel: string;
+type Person = {
+  slug: string;
+  name: string;
+  role: string;
+  photo?: string;
+  shortBio: string;
+  longBio?: string;
+  href?: string;
 };
 
-function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || "")
-    .join("");
+export function TeamPhoto({ name, photo, eager }: Pick<Person, "name" | "photo"> & { eager?: boolean }) {
+  const [broken, setBroken] = useState(false);
+  if (!photo || broken) {
+    return <span role="img" aria-label={name} className={styles.initials}>
+      {name.split(/\s+/).map(word => word[0]).slice(0, 2).join("")}
+    </span>;
+  }
+  return <EditorialPhoto src={photo} alt={name} loading={eager ? "eager" : "lazy"} onError={() => setBroken(true)}/>;
 }
 
-export function AboutTeamCarousel({
-  lang,
-  members,
-  portfolioLabel,
-  previousLabel,
-  nextLabel,
-}: AboutTeamCarouselProps) {
-  const [index, setIndex] = useState(0);
-  const [touchStartX, setTouchStartX] = useState<number | null>(null);
+const pad = (num: number) => String(num).padStart(2, "0");
 
-  if (!members.length) {
-    return null;
-  }
-
-  const canNavigate = members.length > 1;
-  const isRtl = isRtlLang(lang);
-
-  function goNext() {
-    if (!canNavigate) return;
-    setIndex((current) => (current + 1) % members.length);
-  }
-
-  function goPrevious() {
-    if (!canNavigate) return;
-    setIndex((current) => (current - 1 + members.length) % members.length);
-  }
-
+function Portrait({ person, index, total }: { person: Person; index: number; total: number }) {
   return (
-    <div className="team-carousel">
-      {canNavigate ? (
-        <div className="team-carousel__controls" dir="ltr">
-          <button
-            type="button"
-            className="team-carousel__control"
-            aria-label={previousLabel}
-            onClick={goPrevious}
-          >
-            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-              <path
-                d="M14.5 6.5L8.5 12L14.5 17.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="team-carousel__control"
-            aria-label={nextLabel}
-            onClick={goNext}
-          >
-            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-              <path
-                d="M9.5 6.5L15.5 12L9.5 17.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        </div>
-      ) : null}
+    <a className={styles.portrait} href={person.href || "#osoba-" + person.slug}>
+      <TeamPhoto name={person.name} photo={person.photo}/>
+      <span className={styles.count}>
+        <bdi dir="ltr">{pad(index + 1)} / {pad(total)}</bdi>
+        <span>Avangarda</span>
+      </span>
+    </a>
+  );
+}
 
-      <div
-        className="team-carousel__viewport"
-        onTouchStart={(event) => setTouchStartX(event.touches[0]?.clientX ?? null)}
-        onTouchEnd={(event) => {
-          if (touchStartX === null) return;
-          const delta = event.changedTouches[0]?.clientX - touchStartX;
-          setTouchStartX(null);
+export function AboutPortraits({ members, portfolioLabel, bioLabel }: {
+  members: Person[]; portfolioLabel: string; bioLabel: string;
+}) {
+  const [active, setActive] = useState(0);
+  const anchor = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const portrait = anchor.current;
+    const biographies = list.current;
+    if (!portrait || !biographies) return;
+    const header = document.querySelector<HTMLElement>("header.site-header");
+    const page = biographies.closest("main");
+    const articles = Array.from(biographies.children);
+    let frame = 0;
+    // The reading line stays inside the pinned portrait, even with a long
+    // biography or when the end of the list pushes the portrait upwards.
+    const sync = () => {
+      frame = 0;
+      const rect = portrait.getBoundingClientRect();
+      if (!rect.height) return;
+      const line = rect.top + rect.height * .45;
+      const index = articles.findIndex(el => el.getBoundingClientRect().bottom > line);
+      setActive(index < 0 ? articles.length - 1 : index);
+    };
+    const request = () => { if (!frame) frame = requestAnimationFrame(sync); };
+    const resize = new ResizeObserver(() => {
+      if (header) page?.style.setProperty("--masthead-height", header.offsetHeight + "px");
+      request();
+    });
+    if (header) resize.observe(header);
+    resize.observe(portrait);
+    articles.forEach(el => resize.observe(el));
+    window.addEventListener("scroll", request, { passive: true });
+    request();
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("scroll", request);
+      cancelAnimationFrame(frame);
+    };
+  }, [members]);
 
-          if (Math.abs(delta) < 42) return;
-          if (delta < 0) {
-            goNext();
-          } else {
-            goPrevious();
-          }
-        }}
-      >
-        <div
-          className="team-carousel__track"
-          style={{ transform: `translate3d(${isRtl ? index * 100 : -index * 100}%, 0, 0)` }}
-        >
-          {members.map((member) => (
-            <article key={member.slug} className="panel team-card">
-              <div className="team-card__portrait-wrap">
-                {member.portraitUrl ? (
-                  <img
-                    src={member.portraitUrl}
-                    alt={member.fullName}
-                    className="team-card__portrait"
-                  />
-                ) : (
-                  <div className="team-card__placeholder" aria-hidden="true">
-                    <span>{getInitials(member.fullName)}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="team-card__body">
-                <span className="eyebrow">{member.role}</span>
-                <h3 className="team-card__name">{member.fullName}</h3>
-                <p className="team-card__bio">{member.shortBio}</p>
-
-                <div className="team-card__actions">
-                  {member.portfolioEnabled ? (
-                    <a
-                      href={withLangPrefix(`/people/${member.slug}`, lang)}
-                      className="button-secondary team-card__portfolio"
-                    >
-                      {portfolioLabel}
-                    </a>
-                  ) : null}
-                </div>
-              </div>
-            </article>
+  const selected = members[active] || members[0];
+  if (!selected) return null;
+  return (
+    <div className={styles.wall}>
+      <div className={styles.anchor} ref={anchor} data-portrait={selected.slug}>
+        <Portrait key={selected.slug} person={selected} index={active} total={members.length}/>
+        <div className={styles.minis}>
+          {members.map((member, i) => (
+            <a key={member.slug} aria-current={active === i ? "location" : undefined}
+              href={"#osoba-" + member.slug} title={member.name}>
+              <TeamPhoto name={member.name} photo={member.photo}/>
+            </a>
           ))}
         </div>
+      </div>
+      <div ref={list} className={styles.bios}>
+        {members.map((person, i) => (
+          <article key={person.slug} id={"osoba-" + person.slug} tabIndex={-1}
+            data-person={person.slug} data-current={i === active || undefined}>
+            <div className={styles.inline}>
+              <Portrait person={person} index={i} total={members.length}/>
+            </div>
+            <div>
+              <span className={styles.cap}>{person.role}</span>
+              <h3>{person.name}</h3>
+              <p>{person.shortBio}</p>
+              <div className={styles.links}>
+                {person.href && <a href={person.href}>{portfolioLabel}</a>}
+                {person.longBio && person.longBio !== person.shortBio && (
+                  <details>
+                    <summary>{bioLabel}</summary>
+                    <p>{person.longBio}</p>
+                  </details>
+                )}
+              </div>
+            </div>
+          </article>
+        ))}
       </div>
     </div>
   );

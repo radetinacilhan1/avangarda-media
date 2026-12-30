@@ -194,6 +194,8 @@ export type GalleryUiCopy = {
 export type GalleryImageItem = {
   id: string;
   src: string;
+  thumbnailUrl?: string;
+  railUrl?: string;
   rotation?: number;
   alt: string;
   caption?: string;
@@ -282,10 +284,10 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     photographerLabel: "Fotograf",
     closeLabel: "Zatvori",
     previousLabel: "Prethodna",
-    nextLabel: "Sledeca",
+    nextLabel: "Sledeća",
     emptyTitle: "Galerija se priprema.",
     emptyCopy: "Prve foto-sekvence bice vidljive uskoro.",
-    copyrightLabel: "Napomena o koriscenju",
+    copyrightLabel: "Napomena o korišćenju",
     imagesSingular: "fotografija",
     imagesFew: "fotografije",
     imagesPlural: "fotografija",
@@ -703,9 +705,13 @@ function resolveLocationSummary(record: GalleryRecord, lang: Lang) {
 function normalizeGalleryImages(value: unknown, lang: Lang, galleryTitle: string) {
   const seenRows = new Set<string>();
 
-  return normalizeImageCredits(value, lang)
-    .map((credit, index): GalleryImageItem | null => {
-      if (!credit.imageUrl) return null;
+  return unwrapStrapiCollection<LocalizedRecord>(value)
+    .map((row, index): GalleryImageItem | null => {
+      const credit = normalizeImageCredits([row], lang)[0];
+      if (!credit?.imageUrl) return null;
+      const media = unwrapStrapiSingle<{ formats?: Record<string, { url?: string }> }>(row.image);
+      const formats = media?.formats;
+      const thumbnailUrl = getStrapiMediaUrl(formats?.small?.url || formats?.medium?.url || formats?.thumbnail?.url);
 
       // Reusing one file in different rows must preserve both captions and angles.
       const rowKey = credit.componentId == null ? `index:${index}` : `row:${credit.componentId}`;
@@ -715,6 +721,8 @@ function normalizeGalleryImages(value: unknown, lang: Lang, galleryTitle: string
       return {
         id: `${galleryTitle}-${rowKey}`,
         src: credit.imageUrl,
+        thumbnailUrl: thumbnailUrl || undefined,
+        railUrl: getStrapiMediaUrl(formats?.thumbnail?.url) || thumbnailUrl || undefined,
         rotation: credit.rotation,
         alt: resolveImageAlt({ credit, articleTitle: galleryTitle }),
         caption: resolveImageCaption(credit) || undefined,
@@ -986,15 +994,53 @@ export async function fetchHomepageGalleryPreviews(lang: Lang): Promise<Homepage
   throw new Error("Gallery preview pagination exceeded its safety limit");
 }
 
+// Both the archive and the album switcher must agree on editorial order.
+// The custom live gallery endpoint uses start/limit, with no page metadata.
+async function publishedGalleries(projection: string, batch = 100) {
+  const order = "sort[0]=isFeatured:desc&sort[1]=order:asc&sort[2]=galleryDate:desc&sort[3]=publishedAt:desc&sort[4]=id:asc";
+  const rows: GalleryRecord[] = [];
+  const seen = new Set<GalleryRecord["id"]>();
+  for (;;) {
+    const response = await strapiGet<{ data?: unknown }>(
+      `/api/galleries?${projection}&${order}&start=${rows.length}&limit=${batch}&filters[publishedAt][$notNull]=true`
+    );
+    const page = unwrapStrapiCollection<GalleryRecord>(response);
+    for (const record of page) {
+      if (!record.id || seen.has(record.id)) throw new Error("Invalid gallery pagination");
+      seen.add(record.id);
+      rows.push(record);
+    }
+    if (page.length < batch) return rows;
+  }
+}
+
 export async function fetchGalleryArchive(lang: Lang) {
-  const response = await strapiGet<{ data?: unknown }>(
-    `/api/galleries?${GALLERY_POPULATE_QUERY}&sort[0]=isFeatured:desc&sort[1]=order:asc&sort[2]=galleryDate:desc&sort[3]=publishedAt:desc&pagination[pageSize]=100&filters[publishedAt][$notNull]=true`
-  );
+  // Full related articles alone can exceed the Next.js data cache limit.
+  // The index and search need captions, not article bodies or other translations.
+  const fields = [
+    "id", "matchUrl", "altText", "caption", "rotation", "photoDate", "year",
+    "creditType", "authorName", "sourceName", "sourceUrl", "license", "copyrightNotice",
+    "showCredit", "downloadable", "watermark", "aiData",
+    ...(lang === "sr" ? [] : [`altText_${lang}`, `caption_${lang}`]),
+  ];
+  const projection = [
+    "populate[authors][fields][0]=name", "populate[topics]=*", "populate[locations]=*",
+    ...fields.map((name, i) => `populate[images][fields][${i}]=${name}`),
+    ...["url", "formats", "width", "height", "alternativeText", "caption"].map((name, i) =>
+      `populate[images][populate][image][fields][${i}]=${name}`),
+  ].join("&");
+  const galleries = normalizeGalleryCollection(await publishedGalleries(projection, 8), lang);
+  return galleries.length ? galleries : [buildFallbackGallery(lang)];
+}
 
-  const galleries = normalizeGalleryCollection(response, lang);
-  if (galleries.length > 0) return galleries;
-
-  return [buildFallbackGallery(lang)];
+export async function fetchGallerySequence(lang: Lang) {
+  const fields = ["slug", "title", ...(lang === "sr" ? [] : [`title_${lang}`])];
+  const records = await publishedGalleries(fields.map((field, i) => `fields[${i}]=${field}`).join("&"));
+  return records.flatMap(record => {
+    const title = getLocalizedValue(record as LocalizedRecord, "title", lang);
+    const slug = asText(record.slug);
+    return title && slug ? [{ title, slug }] : [];
+  });
 }
 
 /** Usually the share image is sufficient. Only for missing covers, fetch

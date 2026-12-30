@@ -608,17 +608,27 @@ function normalizeExternalSignal(
   };
 }
 
-async function fetchCmsSignals(query: string, lang: Lang) {
-  const response = await strapiGet<{ data: unknown[] }>(
-    `/api/signals?${query}&populate[topics]=*&populate[relatedAnalysis][populate][0]=authors&populate[relatedAnalysis][populate][1]=cover`
-  );
-
-  return sortSignals(
-    unwrapStrapiCollection<CmsSignalRecord>(response?.data)
-      .filter((record) => record.isActive !== false)
-      .map((record) => localizeCmsSignal(record, lang))
-      .filter((record): record is SignalItem => !!record)
-  );
+async function fetchCmsSignals(query: string, lang: Lang, allPages: boolean) {
+  // signal.publicFind accepts start/limit and deliberately returns no pagination metadata.
+  const path = `/api/signals?${query}&populate[topics]=*&populate[relatedAnalysis][populate][0]=authors&populate[relatedAnalysis][populate][1]=cover`;
+  const items = new Map<string, SignalItem>();
+  const batch = 40;
+  const seen = new Set<number>();
+  for (let start = 0; ; start += batch) {
+    const paging = allPages ? `&sort[2]=id:asc&start=${start}&limit=${batch}` : "";
+    const response = await strapiGet<{ data: unknown[] }>(path + paging);
+    const records = unwrapStrapiCollection<CmsSignalRecord>(response?.data);
+    const before = seen.size;
+    for (const row of records) {
+      if (row.id) seen.add(row.id);
+      if (row.isActive === false) continue;
+      if (allPages && normalizeSectionSlug(row.relatedSection) !== "analysis") continue;
+      const item = localizeCmsSignal(row, lang);
+      if (item) items.set(item.id, item);
+    }
+    if (!allPages || records.length < batch || seen.size === before) break;
+  }
+  return sortSignals([...items.values()]);
 }
 
 function parseEnabledProviders() {
@@ -688,7 +698,7 @@ function getFallbackSignalsForScope(options: SignalMergeOptions) {
 
 async function fetchSignalsWithFallback(options: SignalMergeOptions, cmsQuery: string) {
   const limit = options.limit ?? 3;
-  const cmsSignals = await fetchCmsSignals(cmsQuery, options.lang);
+  const cmsSignals = await fetchCmsSignals(cmsQuery, options.lang, options.scope === "analysis");
   const externalSignals = await fetchExternalSignals(options);
   const fallbackItems = isDemoContentEnabled() ? getFallbackSignalsForScope(options) : [];
 
@@ -711,7 +721,7 @@ export async function fetchHomepageSignals(lang: Lang, limit = 3) {
   );
 }
 
-export async function fetchAnalysisSignals(lang: Lang, limit = 4) {
+export async function fetchAnalysisSignals(lang: Lang, limit = Number.POSITIVE_INFINITY) {
   return fetchSignalsWithFallback(
     {
       lang,

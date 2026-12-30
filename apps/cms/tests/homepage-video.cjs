@@ -49,7 +49,9 @@ assert(!mapRequest.populate.authors.fields.includes("mapFigure"));
 assert.equal(withMapAuthorFigure(projected), projected);
 assert.equal(withMapAuthorFigure(selection), selection);
 assert.equal(previewFeed({ ...selection, filters: {}, populate: { locations: true } }), null);
-for (const request of [selection, projected]) {
+const front = { ...selection, filters: { section: { $eq: "front" } } };
+assert.equal(previewFeed({ ...selection, filters: { section: { $eq: "analysis" } } }), null);
+for (const request of [selection, projected, front]) {
   const preview = previewFeed(request);
   assert.deepEqual(preview.query.fields, [...selection.fields, "content", "content_de"]);
   assert.deepEqual(preview.project({ ...record, hideHomepageVideo: true }), { id: 1, previewVideo: { sr: first, de: second } });

@@ -7,6 +7,7 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const { EditorialPhoto, load } = require("./photo-fixture.cjs");
 const { coverPlacement, displayedRatio, photoRotation } = load("@/lib/photo-orientation");
 const { normalizeGalleryCollection, getGallerySeoImage } = load("@/lib/galleries");
+const { galleryFrames, stripIndexes, readFrame, frameCounter } = load("@/lib/gallery-reader");
 const { getContentShareImage } = load("@/lib/content-share-image");
 const { getRichTextHtml } = load("@/lib/richtext");
 const { getImageCreditDisplay, formatPhotoDate, resolveCoverImageCredit, normalizeImageCredits, findImageCreditMatch } = load("@/lib/image-credits");
@@ -32,6 +33,12 @@ for (const [lang, locale] of Object.entries(languages)) {
     assert.equal(row.rotation, fixture.images[i].rotation);
   }
   assert.equal(gallery.images[1].creditDisplay, null);
+  const frames = galleryFrames(gallery.images);
+  assert.equal(frames.length, 70);
+  assert.equal(frames[1].creditDisplay, null);
+  assert.equal("credit" in frames[0], false);
+  assert.equal(frames[readFrame("3", frames.length)].caption, "Caption 2");
+  assert.deepEqual(stripIndexes(frames), [0]);
   const credit = gallery.coverImage.credit;
   for (const photoDate of ["2026-10", "2026-10-25"]) {
     const date = new Date("2026-10-25T00:00:00Z");
@@ -52,6 +59,20 @@ for (const [lang, locale] of Object.entries(languages)) {
   assert.equal((html.match(/class="article-media__credit"/g) || []).length, 2);
   assert.equal((html.match(/article-media__caption/g) || []).length, 3);
 }
+
+// The archive skips repeated files but links to original album positions.
+const [album] = normalizeGalleryCollection([{ ...fixture, images: [1, 1, 2, 3, 4, 5, 6, 7].map((n, i) => ({
+  id: i + 1, image: { ...image, formats: {
+    large: { url: "/large-" + n + ".jpg" }, small: { url: "/small-" + n + ".jpg" },
+    thumbnail: { url: "/thumb-" + n + ".jpg" },
+  } },
+})) }], "sr");
+const frames = galleryFrames(album.images);
+assert.deepEqual(stripIndexes(frames), [0, 2, 3, 4, 5, 6]);
+assert.equal(frames[2].thumbnailUrl, "/small-2.jpg");
+assert.equal(frames[2].railUrl, "/thumb-2.jpg");
+assert.equal(frameCounter(readFrame("8", 8), 8), "08 / 08");
+for (const invalid of [null, "0", "9", "2.5", "-2", ["2"]]) assert.equal(readFrame(invalid, 8), 0);
 
 assert.equal(photoRotation("90;display:none"), 0);
 assert.equal(photoRotation(42), 0);

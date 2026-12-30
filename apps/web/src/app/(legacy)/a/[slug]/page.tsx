@@ -470,8 +470,8 @@ export default async function ArticlePage({
               <ArticleDocuments value={item.documents} slug={params.slug} lang={lang} />
               {storyNote({ ...localizedItem, slug: params.slug }, lang, "article")}
               <ArticleRelatedGalleries value={item.relatedGalleries} lang={lang} />
-              {isAnalysisArticle && <SignalBlock lang={lang} label={t.signalLabel} title={t.articleSignalTitle}
-                signals={relatedSignals} ctaLabel={t.signalContextCta} variant="article" currentAnalysisSlug={params.slug} />}
+              {isAnalysisArticle && <SignalBlock lang={lang} title={t.articleSignalTitle}
+                signals={relatedSignals} variant="article" currentAnalysisSlug={params.slug} />}
             </div>
 
             {hasSidebar && <aside className={styles.context}>

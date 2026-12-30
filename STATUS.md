@@ -37,4 +37,13 @@ Ovaj list popunjava Codex u lokalnoj radnoj kopiji po završetku svake faze. Pri
 - Na mapi su proširena pretraga, poravnate komande i dorađeno kadriranje. Autori i filteri otvaraju zasebne dijaloge. Pregled priče sadrži fotografiju, datum, rubriku, potpis, povratak na priče mesta i vezu ka celom sadržaju. Mapa koristi iste izvore iz Strapi-ja.
 - Lokalno je prošlo 38 provera veb aplikacije, provera tipova i ESLint. Test u Edge-u obuhvatio je osam jezika, 100 stanja mape, 19 provera pomeranja i zumiranja i 10 provera zaglavlja i podnožja. Snimci i izveštaji su lokalno u .qa, sa oznakom m2.
 
+- Vercel je 29. decembra objavio izdanje 1d1edb8. Na avangarda.media je prošlo 100 provera stanja mape i 10 provera zaglavlja, podnožja i skrolovanja. Izbor autora, otvaranje priče, promena orijentacije i povratak na mapu prošli su na svih osam jezika. Jedanaest snimaka sa produkcije i izveštaj su u paketu Avangarda-Mapa-prica-1d1edb8.zip. Nema promene CMS-a.
+
+## 30. decembar 2026. | Rubrike, signali i portfolio
+
+- Analize, Front i Galerija koriste zajednički naslov usklađen sa Kolumnama i Intervjuima. Analize imaju urednički izbor, pretragu, filter tema i sve aktivne Brojeve. Signal u članku koristi isti pregled po temama, sa izvorima i rasklopivim napomenama.
+- Front prikazuje priče s njihovim albumima i snimcima. Galerija ima samostalne trake po albumu i pregled kadrova sa zajedničkim izborom za fotografiju, opis, sličice i uvećanje. O nama povezuje redakciju, profile, portfolio i impresum.
+- Strapi nudi pregled dopune prevoda jednog polja i redosleda perioda bez automatskog čuvanja. Koristi postojeće podatke i prava pristupa. Na javnim profilima iskustvo ide od tekućeg ka starijem, a vremenska linija od ranijeg ka kasnijem.
+- Prošli su oba builda, TypeScript, ESLint, 39 veb skripti i 21 CMS skripta, uključujući 18 testova portfolija. Dodatno je prošlo 56 integracionih provera u izolovanom Strapi-ju. Na lokalnom produkcijskom buildu u Edge-u prošlo je 840 provera prikaza na osam jezika i u tri teme. Snimci i izveštaj su u .qa/r-final.
+
 U ovu belešku nemoj unositi lozinke, sadržaj tajnih promenljivih, stvarne imejlove čitalaca ili privatne podatke.

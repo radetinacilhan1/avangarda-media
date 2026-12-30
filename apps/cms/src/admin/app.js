@@ -9,6 +9,7 @@ import FactCheckReview from "./components/FactCheckReview";
 import "./mobile-admin.css";
 import { installRichTextEditorEnhancements } from "./richtext-editor-enhancements";
 import { installGalleryWorkflow } from "./gallery-workflow";
+import PortfolioWorkflow from "./components/PortfolioWorkflow";
 
 function installMobileAdminNavigation() {
   if (typeof document === "undefined" || window.__avangardaMobileAdminInstalled) return;
@@ -202,6 +203,10 @@ export default {
     installMobileAdminNavigation();
     installRichTextEditorEnhancements();
     installGalleryWorkflow(app);
+    app.injectContentManagerComponent("editView", "right-links", {
+      name: "avangarda-portfolio-workflow",
+      Component: PortfolioWorkflow,
+    });
 
     app.injectContentManagerComponent("editView", "right-links", {
       name: "avangarda-quick-create-relations",

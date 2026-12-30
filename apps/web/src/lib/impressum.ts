@@ -943,6 +943,19 @@ export function getFallbackImpressumPageCopy(lang: Lang) {
   return buildPageCopy(getFallbackContent(lang), lang);
 }
 
+/** Only fields that the full public imprint actually displays may be repeated on About. */
+export async function fetchImpressumOverview(lang: Lang) {
+  const { details } = await fetchImpressumPageCopy(lang);
+  const labels = chromeByLang[lang].fields;
+  const pick = (...keys: (keyof typeof labels)[]) =>
+    details.filter(row => keys.some(key => labels[key] === row.label) && row.value);
+  return {
+    publisher: pick("publisherName", "publisherFullLegalName", "organisationName")[0],
+    registration: pick("registeredAddress", "registrationNumber", "taxNumber"),
+    platform: pick("siteName", "legalRepresentative", "contactEmail", "privacyContactEmail"),
+  };
+}
+
 export async function fetchImpressumPageCopy(lang: Lang): Promise<ImpressumPageCopy> {
   const response = await strapiGet<{ data: unknown }>("/api/impressum");
   const cmsRecord = unwrapStrapiSingle<CmsImpressumRecord>(response);
