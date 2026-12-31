@@ -83,7 +83,7 @@ export const fetchFactChecks = cache(async (lang: Lang) => {
   const seen = new Set<string>();
   for (let page = 1; page <= 100; page += 1) {
     const response = await strapiGet<CmsResponse>(`/api/fact-checks?sort[0]=checkedAt:desc&pagination[page]=${page}&pagination[pageSize]=50`).catch(() => null);
-    if (!response) return { checks, available: false };
+    if (!Array.isArray(response?.data)) return { checks, available: false };
     const rows = unwrapStrapiCollection<RecordValue>(response);
     rows.forEach((row) => {
       const check = normalizeFactCheck(row, lang);

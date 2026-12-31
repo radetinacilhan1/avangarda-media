@@ -46,4 +46,11 @@ Ovaj list popunjava Codex u lokalnoj radnoj kopiji po završetku svake faze. Pri
 - Strapi nudi pregled dopune prevoda jednog polja i redosleda perioda bez automatskog čuvanja. Koristi postojeće podatke i prava pristupa. Na javnim profilima iskustvo ide od tekućeg ka starijem, a vremenska linija od ranijeg ka kasnijem.
 - Prošli su oba builda, TypeScript, ESLint, 39 veb skripti i 21 CMS skripta, uključujući 18 testova portfolija. Dodatno je prošlo 56 integracionih provera u izolovanom Strapi-ju. Na lokalnom produkcijskom buildu u Edge-u prošlo je 840 provera prikaza na osam jezika i u tri teme. Snimci i izveštaj su u .qa/r-final.
 
+## 31. decembar 2026. | Ljudska prava, Provera činjenica i veze u galeriji
+
+- Ljudska prava koriste novinski prelom sa fotografijama iz objavljenih priloga, šest situacija i pretraživim katalogom. Povratak iz pojedinačnog prava obnavlja upit, fokus i položaj reda.
+- Provera činjenica povezuje metod, pet ocena, odobrene provere i postojeću privatnu prijavu. Forma čuva unos pri neuspehu i traži potvrdu prijema pre čišćenja. API i Strapi ostali su isti.
+- U detalju albuma napomena i povezani tekstovi sada koriste širinu albuma i naslovnu fotografiju objavljenog članka sa njenom rotacijom.
+- Prošli su build, TypeScript, ESLint, 39 veb provera i 288 kombinacija prikaza u Edge-u. Prijave su ispitane lokalno uz kontrolisane odgovore. Poređenja, putanje i rezultati su u .qa/ba-paket.
+
 U ovu belešku nemoj unositi lozinke, sadržaj tajnih promenljivih, stvarne imejlove čitalaca ili privatne podatke.

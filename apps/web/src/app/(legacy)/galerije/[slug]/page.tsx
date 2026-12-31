@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Arrow, FrameCounter } from "@/components/gallery-controls";
 import { galleryLabels, galleryFrames, galleryPlace, readFrame } from "@/lib/gallery-reader";
 import { GalleryInfo, GalleryLightbox } from "@/components/gallery-lightbox";
+import { EditorialPhoto } from "@/components/editorial-photo";
 import { AiDisclosure } from "@/components/editorial-details";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -21,6 +22,7 @@ import { getDictionary, getSectionLabel, resolveLang, withLang } from "@/lib/i18
 import { buildPageTitle, buildSeoMetadata, SITE_OG_IMAGE } from "@/lib/seo";
 import { formatDisplayDate } from "@/lib/strapi";
 import { articleDisplayDate } from "@/lib/content";
+import { displayedRatio } from "@/lib/photo-orientation";
 
 export async function generateMetadata({
   params,
@@ -115,44 +117,42 @@ export default async function GalleryPage({
         {gallery.topics.length>0 && <div className={styles.detailTopics}>
           {gallery.topics.map(topic => <a key={topic.slug} href={withLang(`/topic/${topic.slug}`,lang)}>{topic.name}</a>)}
         </div>}
+        {copyrightNote && <aside className={styles.usage} data-gallery-note="">
+          <span className={styles.cap}>{copy.copyrightLabel}</span>
+          <p>{copyrightNote}</p>
+        </aside>}
+
+        {gallery.relatedArticles.length > 0 && (
+          <section className={styles.related} aria-labelledby="related-title" data-gallery-related="">
+            <h2 id="related-title">{copy.relatedArticlesLabel}<span aria-hidden="true">.</span></h2>
+            {gallery.relatedArticles.map(article => (
+              <article key={article.id}>
+                <a href={withLang(`/a/${article.slug}`, lang)} className={styles.story}
+                  data-portrait={article.coverUrl && (displayedRatio(article.photo) ?? 1) < 1 ? "" : undefined}>
+                  {article.coverUrl && <EditorialPhoto src={article.coverUrl} photo={article.photo} alt=""
+                    frameRatio={1.6} loading="lazy" draggable={false} data-protected-media="true"
+                    className={styles.storyPhoto}/>}
+                  <div className={styles.storyText}>
+                    <div className={styles.storyMeta}>
+                      {article.section && <span className={styles.cap}>{getSectionLabel(article.section, lang)}</span>}
+                      {article.publishedAt && <time>{formatDisplayDate(articleDisplayDate(article), lang)}</time>}
+                    </div>
+                    <h3>{article.title}</h3>
+                    {article.subtitle && <p>{article.subtitle}</p>}
+                    <div className={styles.storyEnd}>
+                      {article.author && <bdi>{article.author}</bdi>}
+                      <span className={styles.underline}>{t.readStory} <Arrow/></span>
+                    </div>
+                  </div>
+                </a>
+              </article>
+            ))}
+          </section>
+        )}
         <div className={styles.footer}>
           <a href={archive}>{labels.all}</a>
           <a href="#album">{labels.top} ↑</a>
         </div>
-        {copyrightNote ? (
-          <section className="panel info-card gallery-copyright-card">
-            <span className="eyebrow">{copy.copyrightLabel}</span>
-            <p>{copyrightNote}</p>
-          </section>
-        ) : null}
-
-        {gallery.relatedArticles.length ? (
-          <section className="section-block gallery-related-articles">
-            <div className="section-header">
-              <div>
-                <span className="eyebrow">{copy.relatedArticlesLabel}</span>
-                <h2 className="section-title">{copy.relatedArticlesLabel}</h2>
-              </div>
-            </div>
-
-            <div className="article-next__grid">
-              {gallery.relatedArticles.map((article) => (
-                <a key={article.id} href={withLang(`/a/${article.slug}`, lang)} className="panel article-card article-card--compact">
-                <div>
-                  <div className="article-card__meta">
-                    {article.section ? <span>{getSectionLabel(article.section, lang)}</span> : null}
-                    {article.publishedAt ? <span>{formatDisplayDate(articleDisplayDate(article), lang)}</span> : null}
-                    {article.author ? <span>{article.author}</span> : null}
-                  </div>
-                  <h3 className="article-card__title">{article.title}</h3>
-                  {article.subtitle ? <p className="article-card__subtitle">{article.subtitle}</p> : null}
-                </div>
-                <span className="button-secondary">{t.readStory}</span>
-                </a>
-              ))}
-            </div>
-          </section>
-        ) : null}
       </main>
       <SiteFooter lang={lang} t={t}/>
     </>

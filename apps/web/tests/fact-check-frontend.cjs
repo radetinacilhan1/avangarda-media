@@ -26,6 +26,10 @@ async function main() {
     for (const [key, value] of Object.entries(row)) if (key !== "ratings") assert.equal(typeof value === "string" && value.length > 0, true, `${lang}:${key}`);
     assert.equal(Object.keys(row.ratings).length, 5);
     assert.notEqual(row.ratings.false, row.ratings.unverifiable, `${lang}: insufficient evidence must not mean false`);
+    const guide = copy.factCheckGuide[lang];
+    assert.ok(guide.question.trim());
+    assert.equal(new Set(copy.factCheckRatings.map(key => guide.reasons[key].trim()).filter(Boolean)).size, 5,
+      `${lang}: all five ratings need their own explanation`);
   }
   const unwrap = response => (response?.data || []).map(row => ({ ...row.attributes, id: row.id }));
   const calls = [];
@@ -68,6 +72,16 @@ async function main() {
   });
   assert.deepEqual(JSON.parse(JSON.stringify(await offline.fetchFactChecks("sr"))), { checks: [], available: false }, "CMS outage or a not-yet-deployed endpoint must not break the page or sitemap build");
   assert.equal(await offline.fetchFactCheck("offline-test-claim", "ar"), null);
+
+  for (const [response, available] of [[{ data: [] }, true], [{ data: null }, false], [{ error: "invalid" }, false]]) {
+    const listing = load("lib/fact-checks.ts", {
+      "@/lib/fact-check-copy": copy,
+      "@/lib/strapi": { strapiGet: async () => response, unwrapStrapiCollection: unwrap },
+    });
+    const result = await listing.fetchFactChecks("sr");
+    assert.equal(result.available, available, "An invalid CMS response is not an empty list");
+    assert.equal(result.checks.length, 0);
+  }
 
   const validation = load("lib/fact-check-submission.ts");
   const payload = { claim: "Offline validation test claim", sourceUrl: "https://example.test/source", contact: "", lang: "sr", website: "", approved: true, internalNotes: "untrusted" };

@@ -60,6 +60,14 @@ for (const [lang, locale] of Object.entries(languages)) {
   assert.equal((html.match(/article-media__caption/g) || []).length, 3);
 }
 
+// Gallery links use the published story's own cover, including its editorial rotation.
+const [linked] = normalizeGalleryCollection([{ ...fixture, relatedArticles: [
+  { id: 3, slug: "story", title: "Story", publishedAt: "2026-10-01", cover: image, coverMeta: { rotation: 90 } },
+  { id: 4, slug: "draft", title: "Draft", publishedAt: null },
+] }], "sr");
+assert.deepEqual(linked.relatedArticles.map(article => article.slug), ["story"]);
+assert.equal(displayedRatio(linked.relatedArticles[0].photo), 800 / 1200);
+
 // The archive skips repeated files but links to original album positions.
 const [album] = normalizeGalleryCollection([{ ...fixture, images: [1, 1, 2, 3, 4, 5, 6, 7].map((n, i) => ({
   id: i + 1, image: { ...image, formats: {

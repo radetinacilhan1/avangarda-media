@@ -29,6 +29,65 @@ const ratingLabels: Record<Lang, readonly [string, string, string, string, strin
   ar: ["صحيح", "صحيح جزئياً", "خطأ", "مضلل", "لا يمكن التأكيد"],
 };
 
+export const factCheckGuide = {
+  sr: {
+    question: "Šta želiš da proverimo?",
+    reasons: {
+      true: "Izvori potvrđuju tvrdnju.", partly_true: "Dokazi potvrđuju samo deo tvrdnje.",
+      false: "Dokazi protivreče tvrdnji.", misleading: "Izostavljen kontekst menja smisao tvrdnje.", unverifiable: "Nema dovoljno dokaza za zaključak.",
+    },
+  },
+  en: {
+    question: "What should we check?",
+    reasons: {
+      true: "Sources confirm the claim.", partly_true: "Evidence supports only part of the claim.",
+      false: "Evidence contradicts the claim.", misleading: "Missing context changes its meaning.", unverifiable: "There is not enough evidence to conclude.",
+    },
+  },
+  tr: {
+    question: "Neyi doğrulayalım?",
+    reasons: {
+      true: "Kaynaklar iddiayı doğruluyor.", partly_true: "Kanıtlar iddianın bir kısmını doğruluyor.",
+      false: "Kanıtlar iddiayla çelişiyor.", misleading: "Eksik bağlam anlamı değiştiriyor.", unverifiable: "Sonuç için yeterli kanıt yok.",
+    },
+  },
+  fr: {
+    question: "Que devons-nous vérifier ?",
+    reasons: {
+      true: "Les sources confirment l’affirmation.", partly_true: "Les preuves ne confirment qu’une partie de l’affirmation.",
+      false: "Les preuves contredisent l’affirmation.", misleading: "L’absence de contexte change le sens.", unverifiable: "Les preuves sont insuffisantes pour conclure.",
+    },
+  },
+  de: {
+    question: "Was sollen wir prüfen?",
+    reasons: {
+      true: "Die Quellen bestätigen die Aussage.", partly_true: "Nur ein Teil der Aussage ist belegt.",
+      false: "Belege widersprechen der Aussage.", misleading: "Fehlender Kontext verändert die Aussage.", unverifiable: "Die Belege reichen für ein Urteil nicht aus.",
+    },
+  },
+  es: {
+    question: "¿Qué quieres que verifiquemos?",
+    reasons: {
+      true: "Las fuentes confirman la afirmación.", partly_true: "Las pruebas solo respaldan una parte.",
+      false: "Las pruebas contradicen la afirmación.", misleading: "El contexto omitido cambia el sentido.", unverifiable: "Faltan pruebas para llegar a una conclusión.",
+    },
+  },
+  el: {
+    question: "Τι θέλεις να ελέγξουμε;",
+    reasons: {
+      true: "Οι πηγές επιβεβαιώνουν τον ισχυρισμό.", partly_true: "Τα στοιχεία επιβεβαιώνουν μόνο ένα μέρος.",
+      false: "Τα στοιχεία διαψεύδουν τον ισχυρισμό.", misleading: "Η απουσία πλαισίου αλλάζει το νόημα.", unverifiable: "Δεν υπάρχουν αρκετά στοιχεία για συμπέρασμα.",
+    },
+  },
+  ar: {
+    question: "ما الذي تريد منا التحقق منه؟",
+    reasons: {
+      true: "تؤكد المصادر الادعاء.", partly_true: "تؤيد الأدلة جزءاً من الادعاء فقط.",
+      false: "تناقض الأدلة الادعاء.", misleading: "السياق المحذوف يغيّر المعنى.", unverifiable: "لا توجد أدلة كافية للحسم.",
+    },
+  },
+} satisfies Record<Lang, { question: string; reasons: Record<FactCheckRating, string> }>;
+
 export function getFactCheckCopy(lang: Lang): Copy {
   return {
     ...Object.fromEntries(keys.map((key, index) => [key, rows[lang][index]])),

@@ -2,7 +2,7 @@ import { getAuthorNames, localizeArticle, localizeTopic } from "@/lib/content";
 import { getTitleLanguages } from "@/lib/article-languages";
 import { fetchMapCollection } from "@/lib/story-map-source";
 import type { Lang } from "@/lib/i18n";
-import { orientShareImage, photoRotation, type PhotoPlacement } from "@/lib/photo-orientation";
+import { coverPlacement, orientShareImage, photoRotation, type PhotoPlacement } from "@/lib/photo-orientation";
 import {
   type ImageCreditDisplay,
   type ResolvedImageCredit,
@@ -217,6 +217,7 @@ export type GalleryRelatedArticle = {
   editorialDate?: string;
   author?: string;
   coverUrl?: string;
+  photo?: PhotoPlacement;
 };
 
 export type GalleryTopic = {
@@ -324,7 +325,7 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     featuredLabel: "One cikan",
     openGallery: "Galeriyi ac",
     openImage: "Fotografi ac",
-    relatedArticlesLabel: "Baglantili metinler",
+    relatedArticlesLabel: "Bağlantılı metinler",
     relatedGalleryLabel: "Bağlantılı galeri",
     relatedGalleriesLabel: "Bağlantılı galeriler",
     allGalleriesLabel: "Tum galeriler",
@@ -337,7 +338,7 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     nextLabel: "Sonraki",
     emptyTitle: "Galeriler hazirlaniyor.",
     emptyCopy: "Ilk fotografik sekanslar yakinda burada olacak.",
-    copyrightLabel: "Kullanim notu",
+    copyrightLabel: "Kullanım notu",
     imagesSingular: "fotograf",
     imagesFew: "fotograf",
     imagesPlural: "fotograf",
@@ -349,7 +350,7 @@ const galleryCopyByLang: Record<Lang, GalleryUiCopy> = {
     featuredLabel: "A la une",
     openGallery: "Ouvrir la galerie",
     openImage: "Ouvrir l'image",
-    relatedArticlesLabel: "Recits lies",
+    relatedArticlesLabel: "Récits liés",
     relatedGalleryLabel: "Galerie liée",
     relatedGalleriesLabel: "Galeries liées",
     allGalleriesLabel: "Toutes les galeries",
@@ -476,6 +477,7 @@ const GALLERY_POPULATE_QUERY = [
   "populate[locations]=*",
   "populate[relatedArticles][populate][authors]=*",
   "populate[relatedArticles][populate][cover]=*",
+  "populate[relatedArticles][populate][coverMeta][fields][0]=rotation",
   "populate[images][populate][0]=image",
   "populate[shareImage]=*",
   "populate[seo]=*",
@@ -740,7 +742,7 @@ function normalizeGalleryImages(value: unknown, lang: Lang, galleryTitle: string
 function normalizeGalleryRelatedArticles(value: unknown, lang: Lang) {
   return unwrapStrapiCollection<GalleryRelatedArticleRecord>(value)
     .map((article) => localizeArticle(article, lang))
-    .filter((article) => Boolean(article.id && article.slug && article.title))
+    .filter((article) => Boolean(article.id && article.slug && article.title && article.publishedAt))
     .map((article) => ({
       id: article.id as number | string,
       title: asText(article.title),
@@ -750,6 +752,7 @@ function normalizeGalleryRelatedArticles(value: unknown, lang: Lang) {
       publishedAt: asText(article.publishedAt) || undefined,
       editorialDate: asText(article.editorialDate) || undefined,
       author: getAuthorNames(article.authors).join(", ") || undefined,
+      photo: coverPlacement(article),
       coverUrl: article.cover?.url
         ? getStrapiMediaUrl(
             article.cover.formats?.medium?.url ||
