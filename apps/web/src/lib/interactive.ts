@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/i18n";
+import { powerTranslations, translatePower } from "@/lib/power-locales";
 
 export type PowerOutcomeCategory = "shaped" | "symbolic" | "changed";
 
@@ -220,7 +221,6 @@ const functionalCopy: Record<Lang, FunctionalCopy> = {
     contextEyebrow: "Bağlam",
     contextTitle: "Az önce ne oldu?",
     levelTitles: ["Görünür çatışma", "Gündem kontrolü", "Görünmez güç"],
-    languageNotice: "Simülasyonun uzun anlatımı şu anda İngilizce olarak sunulmaktadır.",
   },
   fr: {
     sectionLabel: "Interactif",
@@ -252,7 +252,6 @@ const functionalCopy: Record<Lang, FunctionalCopy> = {
     contextEyebrow: "Contexte",
     contextTitle: "Que vient-il de se passer ?",
     levelTitles: ["Conflit visible", "Contrôle de l'agenda", "Pouvoir invisible"],
-    languageNotice: "Le récit complet de cette simulation est actuellement disponible en anglais.",
   },
   de: {
     sectionLabel: "Interaktiv",
@@ -284,7 +283,6 @@ const functionalCopy: Record<Lang, FunctionalCopy> = {
     contextEyebrow: "Kontext",
     contextTitle: "Was ist gerade passiert?",
     levelTitles: ["Sichtbarer Konflikt", "Kontrolle der Agenda", "Unsichtbare Macht"],
-    languageNotice: "Die ausführliche Erzählung dieser Simulation ist derzeit auf Englisch verfügbar.",
   },
   es: {
     sectionLabel: "Interactivo",
@@ -316,7 +314,6 @@ const functionalCopy: Record<Lang, FunctionalCopy> = {
     contextEyebrow: "Contexto",
     contextTitle: "¿Qué acaba de ocurrir?",
     levelTitles: ["Conflicto visible", "Control de la agenda", "Poder invisible"],
-    languageNotice: "La narración completa de esta simulación está disponible actualmente en inglés.",
   },
   el: {
     sectionLabel: "Διαδραστικό",
@@ -348,7 +345,6 @@ const functionalCopy: Record<Lang, FunctionalCopy> = {
     contextEyebrow: "Πλαίσιο",
     contextTitle: "Τι μόλις συνέβη;",
     levelTitles: ["Ορατή σύγκρουση", "Έλεγχος ατζέντας", "Αόρατη ισχύς"],
-    languageNotice: "Η πλήρης αφήγηση αυτής της προσομοίωσης είναι προς το παρόν διαθέσιμη στα αγγλικά.",
   },
   ar: {
     sectionLabel: "تفاعلي",
@@ -380,7 +376,6 @@ const functionalCopy: Record<Lang, FunctionalCopy> = {
     contextEyebrow: "السياق",
     contextTitle: "ماذا حدث للتو؟",
     levelTitles: ["الصراع المرئي", "التحكم في الأجندة", "القوة غير المرئية"],
-    languageNotice: "السرد الكامل لهذه المحاكاة متاح حالياً باللغة الإنجليزية.",
   },
 };
 
@@ -843,22 +838,10 @@ const srNarrative: Omit<InteractiveCopy, keyof FunctionalCopy> = {
 
 export function getInteractiveCopy(lang: Lang): InteractiveCopy {
   const functional = functionalCopy[lang] || functionalCopy.en;
-  const narrative = lang === "sr" ? srNarrative : enNarrative;
-  const levels = narrative.levels.map((level, index) => ({
-    ...level,
-    title: functional.levelTitles[index] || level.title,
-  }));
-  const contextCards = narrative.contextCards.map((card, index) => ({
-    ...card,
-    title: functional.levelTitles[index] || card.title,
-  }));
-
-  return {
-    ...narrative,
-    ...functional,
-    levels,
-    contextCards,
-  };
+  const text = lang === "sr" || lang === "en" ? undefined : powerTranslations[lang];
+  const narrative = text ? translatePower(enLevels, text, functional.levelTitles)
+    : lang === "sr" ? srNarrative : enNarrative;
+  return { ...narrative, ...functional };
 }
 
 export function getInteractiveLabel(lang: Lang) {

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Image from "next/image";
-import type { CSSProperties } from "react";
+import { GameJackets } from "@/components/game-jackets";
 
 import listingStyles from "@/components/interactive-listing.module.css";
 import { SiteFooter } from "@/components/site-footer";
@@ -9,7 +8,6 @@ import { getAlgorithmCopy } from "@/lib/algorithm-interactive-copy";
 import { getDictionary, resolveLang, withLang, type Lang } from "@/lib/i18n";
 import { getInteractiveCopy } from "@/lib/interactive";
 import {
-  getInteractiveCover,
   getInteractiveListingCopy,
   type InteractiveSlug,
 } from "@/lib/interactive-listing";
@@ -20,10 +18,72 @@ import { getWaitingRoomCopy } from "@/lib/waiting-room-interactive";
 
 type SearchParamValue = string | string[] | undefined;
 
-type ListingGame = {
-  slug: InteractiveSlug;
-  title: string;
-};
+const questions = {
+  sr: {
+    play: "Igraj", resume: "Nastavi partiju",
+    "moc": "Ko odlučuje o čemu se glasa?",
+    "neutralni-covek": "Ko će stati uz tebe kad svi zaćute?",
+    "cekaonica": "Koliko puta možeš da se vratiš na isti šalter?",
+    "algoritam": "Šta ostaje od priče kad svi podele samo naslov?",
+    "rogozna": "Hoće li dokaz stići pre nego što nestane šuma?",
+  },
+  en: {
+    play: "Play", resume: "Resume game",
+    "moc": "Who sets the agenda?",
+    "neutralni-covek": "Who will speak up for you?",
+    "cekaonica": "How often can you return to the same counter?",
+    "algoritam": "What if only the headline spreads?",
+    "rogozna": "Will the evidence arrive before the forest is gone?",
+  },
+  tr: {
+    play: "Oyna", resume: "Oyuna dön",
+    "moc": "Gündemi kim belirler?",
+    "neutralni-covek": "Herkes susarsa seni kim savunur?",
+    "cekaonica": "Aynı gişeye kaç kez dönebilirsin?",
+    "algoritam": "Yalnızca başlık paylaşılırsa ne olur?",
+    "rogozna": "Orman yok olmadan kanıt gelecek mi?",
+  },
+  fr: {
+    play: "Jouer", resume: "Reprendre",
+    "moc": "Qui fixe l’ordre du jour ?",
+    "neutralni-covek": "Qui prendra ta défense ?",
+    "cekaonica": "Combien de fois reviendras-tu au même guichet ?",
+    "algoritam": "Et si seul le titre circulait ?",
+    "rogozna": "La preuve arrivera-t-elle avant que la forêt disparaisse ?",
+  },
+  de: {
+    play: "Spielen", resume: "Weiterspielen",
+    "moc": "Wer bestimmt, worüber abgestimmt wird?",
+    "neutralni-covek": "Wer steht zu dir, wenn alle schweigen?",
+    "cekaonica": "Wie oft kannst du zum selben Schalter zurück?",
+    "algoritam": "Was bleibt, wenn alle nur die Überschrift teilen?",
+    "rogozna": "Kommt der Beweis, bevor der Wald verschwindet?",
+  },
+  es: {
+    play: "Jugar", resume: "Continuar partida",
+    "moc": "¿Quién decide qué se vota?",
+    "neutralni-covek": "¿Quién te defenderá si todos callan?",
+    "cekaonica": "¿Cuántas veces volverás a la misma ventanilla?",
+    "algoritam": "¿Y si todos comparten solo el titular?",
+    "rogozna": "¿Llegará la prueba antes de que desaparezca el bosque?",
+  },
+  el: {
+    play: "Παίξε", resume: "Συνέχεια",
+    "moc": "Ποιος ορίζει την ατζέντα;",
+    "neutralni-covek": "Ποιος θα σε υπερασπιστεί;",
+    "cekaonica": "Πόσες φορές θα γυρίσεις στο ίδιο γκισέ;",
+    "algoritam": "Κι αν όλοι μοιραστούν μόνο τον τίτλο;",
+    "rogozna": "Θα έρθουν οι αποδείξεις πριν χαθεί το δάσος;",
+  },
+  ar: {
+    play: "العب", resume: "تابع اللعب",
+    "moc": "من يقرر ما يُطرح للتصويت؟",
+    "neutralni-covek": "من سيقف بجانبك حين يصمت الجميع؟",
+    "cekaonica": "كم مرة ستعود إلى الشباك نفسه؟",
+    "algoritam": "ماذا يبقى حين يتداول الناس العنوان وحده؟",
+    "rogozna": "هل سيصل الدليل قبل اختفاء الغابة؟",
+  },
+} satisfies Record<Lang, Record<InteractiveSlug | "play" | "resume", string>>;
 
 export function generateMetadata({
   searchParams,
@@ -54,107 +114,30 @@ export default function InteractiveListingPage({
   const rogoznaCopy = getRogoznaCopy(lang);
   const waitingCopy = getWaitingRoomCopy(lang);
 
-  const games: ListingGame[] = [
-    {
-      slug: "moc",
-      title: copy.gameTitle,
-    },
-    {
-      slug: "neutralni-covek",
-      title: neutralCopy.gameTitle,
-    },
-    {
-      slug: "cekaonica",
-      title: waitingCopy.gameTitle,
-    },
-    {
-      slug: "algoritam",
-      title: algorithmCopy.gameTitle,
-    },
-    {
-      slug: "rogozna",
-      title: rogoznaCopy.gameTitle,
-    },
-  ];
+  const labels = questions[lang];
+  const games = [
+    ["moc", copy], ["neutralni-covek", neutralCopy], ["cekaonica", waitingCopy],
+    ["algoritam", algorithmCopy], ["rogozna", rogoznaCopy],
+  ] as const;
 
   return (
     <>
       <SiteHeader lang={lang} currentPath="/interaktivno" activeNav="news" />
-
-      <main className="site-main">
-        <div className={`page-shell ${listingStyles.listingShell}`}>
-          <section className={`panel ${listingStyles.listingHero}`}>
-            <div className={listingStyles.heroCopy}>
-              <span className={listingStyles.seriesLabel}>Avangarda / 05</span>
-              <h1>{copy.listingTitle}</h1>
-              <p>{copy.listingIntro}</p>
-            </div>
-            <div className={listingStyles.heroIndex} aria-hidden="true"><span>01</span><span>—</span><span>05</span></div>
-          </section>
-
-          {copy.languageNotice ? <p className={listingStyles.languageNotice}>{copy.languageNotice}</p> : null}
-
-          <section className={`section-block ${listingStyles.collection}`} aria-label={copy.sectionLabel}>
-            <nav className={listingStyles.jumpLinks} aria-label={copy.sectionLabel}>
-              {games.map((game, index) => <a href={`#${game.slug}`} key={game.slug}><span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>{game.title}</a>)}
-            </nav>
-            <div className={listingStyles.formatStack}>
-              {games.map((game, index) => {
-                const listing = getInteractiveListingCopy(lang, game.slug);
-                const cover = getInteractiveCover(lang, game.slug);
-                const coverImageStyle = {
-                  objectFit: cover.objectFit,
-                  "--cover-position-desktop": cover.objectPositionDesktop,
-                  "--cover-position-mobile": cover.objectPositionMobile,
-                } as CSSProperties;
-
-                return (
-                  <a
-                    href={withLang(`/interaktivno/${game.slug}`, lang)}
-                    className={`panel ${listingStyles.coverCard}`}
-                    aria-label={`${listing.ctaLabel}: ${game.title}`}
-                    key={game.slug}
-                    id={game.slug}
-                  >
-                    <div className={listingStyles.coverCardBody}>
-                      <span className={listingStyles.cardNumber}>{listing.number}</span>
-                      <span className={listingStyles.cardFormat}>{listing.formatLabel}</span>
-                      <h2 className={listingStyles.cardTitle}>{game.title}</h2>
-                      <p>{listing.description}</p>
-                      <div className={listingStyles.listingMeta}>
-                        {listing.tags.map((tag) => <span key={tag}>{tag}</span>)}
-                      </div>
-                      <span className={listingStyles.listingCta}>{listing.ctaLabel}</span>
-                    </div>
-
-                    <div className={listingStyles.coverFrame}>
-                      <Image
-                        className={`${listingStyles.coverImage} ${cover.objectFit === "contain" ? listingStyles.coverImageContained : ""}`}
-                        src={cover.src}
-                        alt={cover.alt}
-                        fill
-                        priority={index < 2}
-                        sizes="(max-width: 980px) 100vw, (max-width: 1440px) 58vw, 820px"
-                        style={coverImageStyle}
-                      />
-                      <span
-                        className={listingStyles.coverShade}
-                        aria-hidden="true"
-                        style={{ opacity: cover.overlayStrength }}
-                      />
-                    </div>
-                  </a>
-                );
-              })}
-            </div>
-
-            {rogoznaCopy.languageNotice ? (
-              <p className={listingStyles.languageNotice}>{rogoznaCopy.languageNotice}</p>
-            ) : null}
-          </section>
+      <main className={`site-main ${listingStyles.page}`}>
+        <div className={listingStyles.inner}>
+          <div className={listingStyles.mast}>
+            <h1>{copy.sectionLabel}<span aria-hidden="true">.</span></h1>
+            <span dir="ltr" aria-hidden="true">01 / {String(games.length).padStart(2, "0")}</span>
+          </div>
+          <GameJackets play={labels.play} resume={labels.resume} games={games.map(([slug, game]) => {
+            const { number, formatLabel } = getInteractiveListingCopy(lang, slug);
+            return {
+              slug, number, formatLabel, href: withLang(`/interaktivno/${slug}`, lang),
+              title: game.gameTitle, duration: game.durationValue, question: labels[slug],
+            };
+          })} />
         </div>
       </main>
-
       <SiteFooter lang={lang} t={t} />
     </>
   );

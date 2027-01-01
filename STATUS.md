@@ -53,4 +53,10 @@ Ovaj list popunjava Codex u lokalnoj radnoj kopiji po završetku svake faze. Pri
 - U detalju albuma napomena i povezani tekstovi sada koriste širinu albuma i naslovnu fotografiju objavljenog članka sa njenom rotacijom.
 - Prošli su build, TypeScript, ESLint, 39 veb provera i 288 kombinacija prikaza u Edge-u. Prijave su ispitane lokalno uz kontrolisane odgovore. Poređenja, putanje i rezultati su u .qa/ba-paket.
 
+## 2. januar 2027. | Interaktivno i Otvoren list
+
+- Pet omota vodi na iste adrese. Simulacije zauzimaju ceo prozor i čuvaju poteze na uređaju. Iz dnevnika se može ponoviti konkretna odluka i uporediti završene partije iste igre i istog početnog slučaja. Ime igrača se ne snima.
+- Pojedinačni dokumenti i prava dobili su sadržaj sa skokovima i izdvojene izvore. Porodični zakon koristi postojeći mehanizam proverenih PDF-ova sa kontrolnom sumom. Katalozi, filteri i Strapi nisu menjani.
+- Prošli su produkcijski build, TypeScript, ESLint i 41 veb provera. Test pravila pokriva 184 prolaska, 2.616 poteza i 552 grananja. U Edge-u su potvrđena sva 23 ishoda na širinama 390 i 1440 px. Svih 19 koraka pretrage i filtera daje iste rezultate kao pre izmena. Edge pri ponovnom učitavanju liste Kompasa čuva skrol, ali može izgubiti fokus reda. Lokalni izveštaj i demonstracija su u .qa/oo-package.
+
 U ovu belešku nemoj unositi lozinke, sadržaj tajnih promenljivih, stvarne imejlove čitalaca ili privatne podatke.

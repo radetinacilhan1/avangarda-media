@@ -1,4 +1,10 @@
 import type { Lang } from "@/lib/i18n";
+import { ar } from "@/lib/rogozna-locales/ar";
+import { de } from "@/lib/rogozna-locales/de";
+import { el } from "@/lib/rogozna-locales/el";
+import { es } from "@/lib/rogozna-locales/es";
+import { fr } from "@/lib/rogozna-locales/fr";
+import { tr } from "@/lib/rogozna-locales/tr";
 
 export type RogoznaEvidenceType =
   | "photo"
@@ -145,6 +151,21 @@ type RogoznaNarrative = {
 
 export type RogoznaCopy = RogoznaFunctionalCopy & RogoznaNarrative;
 
+// Only prose is translated. The keys match the original decisions and choices,
+// including the mutually exclusive variants that share a position on the map.
+export type RogoznaTranslation = Omit<RogoznaNarrative, "phases"> & {
+  phases: Record<RogoznaPhase["id"], {
+    label: string;
+    theme: string;
+    scenario: string;
+    decisions: Record<string, {
+      prompt: string;
+      detail: string;
+      choices: Record<string, [action: string, response: string]>;
+    }>;
+  }>;
+};
+
 const evidenceLabelsEn: Record<RogoznaEvidenceType, string> = {
   photo: "Photograph",
   testimony: "Testimony",
@@ -287,37 +308,36 @@ const functionalCopy: Record<Lang, RogoznaFunctionalCopy> = {
     phaseTitles: ["İzler", "Prosedür", "Normalleştirme", "Sonuç"], evidenceLabels: { photo: "Fotoğraf", testimony: "Tanıklık", document: "Belge", sample: "Numune", officialResponse: "Resmî yanıt", fieldNote: "Saha notu" },
     locationLabels: { forest: "Orman", creek: "Dere", village: "Köy", road: "Yol", institution: "Kurum", archive: "Belge arşivi" },
     damageMessages: ["İzler yerel ve hâlâ tartışmalı.", "Değişim artık arazide tek bir nokta değil.", "Kanıtlar birikiyor. Sonuçlar da.", "Soru artık bir şey olup olmadığı değil."],
-    languageNotice: "Bu simülasyonun ayrıntılı anlatımı şu anda İngilizce olarak sunulmaktadır.",
   },
   fr: {
     sectionLabel: "Interactif", collectionLabel: "Deux façons d'entrer dans le système", gameTitle: "Rogozna : la montagne qui disparaît", gameSubtitle: "Une histoire interactive sur la forêt, l'eau, les institutions et les dégâts qui ne deviennent visibles que lorsqu'il est peut-être déjà trop tard.", typeLabel: "Simulation environnementale interactive",
     durationLabel: "Durée", durationValue: "6-10 minutes", openLabel: "Ouvrir", startLabel: "Aller sur le terrain", continueLabel: "Continuer", backLabel: "Retour", understandLabel: "Comprendre ce qui s'est passé", restartLabel: "Rejouer", shareLabel: "Partager la simulation", shareCopiedLabel: "Lien copié.", shareUnavailableLabel: "Impossible de copier le lien.",
     decisionLabel: "Décision", choicesLabel: "Prochaine trace", metersLabel: "État du terrain et de l'enquête", evidenceLabel: "Preuves", timeLabel: "Temps", damageLabel: "Dégâts", trustLabel: "Confiance", daysLabel: "jours", dossierLabel: "Dossier de preuves", emptyDossierLabel: "Aucune preuve fiable pour le moment.", visitedLabel: "Lieux visités", visitedStatusLabel: "Visité", availableStatusLabel: "Disponible maintenant", lockedStatusLabel: "Verrouillé jusqu'à la prochaine décision", requestsLabel: "Demandes envoyées", responsesLabel: "Réponses", concreteResponsesLabel: "Réponses concrètes", delaysLabel: "Décisions d'attente", resultLabel: "Résultat", contextEyebrow: "Contexte", contextTitle: "Que vient-il de se passer ?",
-    phaseTitles: ["Traces", "Procédure", "Normalisation", "Conséquence"], evidenceLabels: { photo: "Photographie", testimony: "Témoignage", document: "Document", sample: "Échantillon", officialResponse: "Réponse officielle", fieldNote: "Note de terrain" }, locationLabels: { forest: "Forêt", creek: "Ruisseau", village: "Village", road: "Route", institution: "Institution", archive: "Archives" }, damageMessages: ["Les traces sont locales et encore contestées.", "Le changement n'est plus un simple point sur le terrain.", "Les preuves s'accumulent. Les conséquences aussi.", "La question n'est plus de savoir si quelque chose s'est produit."], languageNotice: "Le récit détaillé de cette simulation est actuellement disponible en anglais.",
+    phaseTitles: ["Traces", "Procédure", "Normalisation", "Conséquence"], evidenceLabels: { photo: "Photographie", testimony: "Témoignage", document: "Document", sample: "Échantillon", officialResponse: "Réponse officielle", fieldNote: "Note de terrain" }, locationLabels: { forest: "Forêt", creek: "Ruisseau", village: "Village", road: "Route", institution: "Institution", archive: "Archives" }, damageMessages: ["Les traces sont locales et encore contestées.", "Le changement n'est plus un simple point sur le terrain.", "Les preuves s'accumulent. Les conséquences aussi.", "La question n'est plus de savoir si quelque chose s'est produit."],
   },
   de: {
     sectionLabel: "Interaktiv", collectionLabel: "Zwei Wege in das System", gameTitle: "Rogozna: Der verschwindende Berg", gameSubtitle: "Eine interaktive Geschichte über Wald, Wasser, Institutionen und Schäden, die erst sichtbar werden, wenn es vielleicht schon zu spät ist.", typeLabel: "Interaktive Umweltsimulation",
     durationLabel: "Dauer", durationValue: "6-10 Minuten", openLabel: "Öffnen", startLabel: "Ins Gelände gehen", continueLabel: "Weiter", backLabel: "Zurück", understandLabel: "Verstehen, was geschehen ist", restartLabel: "Neu starten", shareLabel: "Simulation teilen", shareCopiedLabel: "Link kopiert.", shareUnavailableLabel: "Der Link konnte nicht kopiert werden.",
     decisionLabel: "Entscheidung", choicesLabel: "Nächste Spur", metersLabel: "Stand von Gelände und Recherche", evidenceLabel: "Belege", timeLabel: "Zeit", damageLabel: "Schaden", trustLabel: "Vertrauen", daysLabel: "Tage", dossierLabel: "Belegdossier", emptyDossierLabel: "Noch keine verlässlichen Belege.", visitedLabel: "Besuchte Orte", visitedStatusLabel: "Besucht", availableStatusLabel: "Jetzt verfügbar", lockedStatusLabel: "Bis zur nächsten Entscheidung gesperrt", requestsLabel: "Gesendete Anfragen", responsesLabel: "Antworten", concreteResponsesLabel: "Konkrete Antworten", delaysLabel: "Verzögerungsentscheidungen", resultLabel: "Ergebnis", contextEyebrow: "Kontext", contextTitle: "Was ist gerade geschehen?",
-    phaseTitles: ["Spuren", "Verfahren", "Normalisierung", "Folge"], evidenceLabels: { photo: "Fotografie", testimony: "Aussage", document: "Dokument", sample: "Probe", officialResponse: "Offizielle Antwort", fieldNote: "Feldnotiz" }, locationLabels: { forest: "Wald", creek: "Bach", village: "Dorf", road: "Straße", institution: "Institution", archive: "Dokumentenarchiv" }, damageMessages: ["Die Spuren sind lokal und noch umstritten.", "Die Veränderung ist nicht mehr nur ein Punkt im Gelände.", "Die Belege häufen sich. Die Folgen ebenfalls.", "Die Frage ist nicht mehr, ob etwas geschehen ist."], languageNotice: "Die ausführliche Erzählung dieser Simulation ist derzeit auf Englisch verfügbar.",
+    phaseTitles: ["Spuren", "Verfahren", "Normalisierung", "Folge"], evidenceLabels: { photo: "Fotografie", testimony: "Aussage", document: "Dokument", sample: "Probe", officialResponse: "Offizielle Antwort", fieldNote: "Feldnotiz" }, locationLabels: { forest: "Wald", creek: "Bach", village: "Dorf", road: "Straße", institution: "Institution", archive: "Dokumentenarchiv" }, damageMessages: ["Die Spuren sind lokal und noch umstritten.", "Die Veränderung ist nicht mehr nur ein Punkt im Gelände.", "Die Belege häufen sich. Die Folgen ebenfalls.", "Die Frage ist nicht mehr, ob etwas geschehen ist."],
   },
   es: {
     sectionLabel: "Interactivo", collectionLabel: "Dos formas de entrar en el sistema", gameTitle: "Rogozna: La montaña que desaparece", gameSubtitle: "Una historia interactiva sobre el bosque, el agua, las instituciones y un daño que solo se vuelve visible cuando quizá ya sea demasiado tarde.", typeLabel: "Simulación ambiental interactiva",
     durationLabel: "Duración", durationValue: "6-10 minutos", openLabel: "Abrir", startLabel: "Ir al terreno", continueLabel: "Continuar", backLabel: "Volver", understandLabel: "Entender qué ocurrió", restartLabel: "Jugar de nuevo", shareLabel: "Compartir simulación", shareCopiedLabel: "Enlace copiado.", shareUnavailableLabel: "No se pudo copiar el enlace.",
     decisionLabel: "Decisión", choicesLabel: "Siguiente rastro", metersLabel: "Estado del terreno y la investigación", evidenceLabel: "Pruebas", timeLabel: "Tiempo", damageLabel: "Daño", trustLabel: "Confianza", daysLabel: "días", dossierLabel: "Expediente de pruebas", emptyDossierLabel: "Todavía no hay pruebas fiables.", visitedLabel: "Lugares visitados", visitedStatusLabel: "Visitado", availableStatusLabel: "Disponible ahora", lockedStatusLabel: "Bloqueado hasta la próxima decisión", requestsLabel: "Solicitudes enviadas", responsesLabel: "Respuestas", concreteResponsesLabel: "Respuestas concretas", delaysLabel: "Decisiones de demora", resultLabel: "Resultado", contextEyebrow: "Contexto", contextTitle: "¿Qué acaba de ocurrir?",
-    phaseTitles: ["Rastros", "Procedimiento", "Normalización", "Consecuencia"], evidenceLabels: { photo: "Fotografía", testimony: "Testimonio", document: "Documento", sample: "Muestra", officialResponse: "Respuesta oficial", fieldNote: "Nota de campo" }, locationLabels: { forest: "Bosque", creek: "Arroyo", village: "Pueblo", road: "Camino", institution: "Institución", archive: "Archivo documental" }, damageMessages: ["Los rastros son locales y aún discutidos.", "El cambio ya no es un solo punto en el terreno.", "Las pruebas se acumulan. También las consecuencias.", "La pregunta ya no es si ocurrió algo."], languageNotice: "La narración detallada de esta simulación está disponible actualmente en inglés.",
+    phaseTitles: ["Rastros", "Procedimiento", "Normalización", "Consecuencia"], evidenceLabels: { photo: "Fotografía", testimony: "Testimonio", document: "Documento", sample: "Muestra", officialResponse: "Respuesta oficial", fieldNote: "Nota de campo" }, locationLabels: { forest: "Bosque", creek: "Arroyo", village: "Pueblo", road: "Camino", institution: "Institución", archive: "Archivo documental" }, damageMessages: ["Los rastros son locales y aún discutidos.", "El cambio ya no es un solo punto en el terreno.", "Las pruebas se acumulan. También las consecuencias.", "La pregunta ya no es si ocurrió algo."],
   },
   el: {
     sectionLabel: "Διαδραστικό", collectionLabel: "Δύο τρόποι εισόδου στο σύστημα", gameTitle: "Ρογκόζνα: Το βουνό που χάνεται", gameSubtitle: "Μια διαδραστική ιστορία για το δάσος, το νερό, τους θεσμούς και τη ζημιά που γίνεται ορατή όταν ίσως είναι ήδη αργά.", typeLabel: "Διαδραστική περιβαλλοντική προσομοίωση",
     durationLabel: "Διάρκεια", durationValue: "6-10 λεπτά", openLabel: "Άνοιγμα", startLabel: "Έξοδος στο πεδίο", continueLabel: "Συνέχεια", backLabel: "Πίσω", understandLabel: "Κατανόησε τι συνέβη", restartLabel: "Παίξε ξανά", shareLabel: "Κοινοποίηση προσομοίωσης", shareCopiedLabel: "Ο σύνδεσμος αντιγράφηκε.", shareUnavailableLabel: "Δεν ήταν δυνατή η αντιγραφή του συνδέσμου.",
     decisionLabel: "Απόφαση", choicesLabel: "Επόμενο ίχνος", metersLabel: "Κατάσταση πεδίου και έρευνας", evidenceLabel: "Στοιχεία", timeLabel: "Χρόνος", damageLabel: "Ζημιά", trustLabel: "Εμπιστοσύνη", daysLabel: "ημέρες", dossierLabel: "Φάκελος στοιχείων", emptyDossierLabel: "Δεν υπάρχουν ακόμη αξιόπιστα στοιχεία.", visitedLabel: "Τοποθεσίες που επισκέφθηκες", visitedStatusLabel: "Έγινε επίσκεψη", availableStatusLabel: "Διαθέσιμο τώρα", lockedStatusLabel: "Κλειδωμένο μέχρι την επόμενη απόφαση", requestsLabel: "Αιτήματα", responsesLabel: "Απαντήσεις", concreteResponsesLabel: "Συγκεκριμένες απαντήσεις", delaysLabel: "Αποφάσεις καθυστέρησης", resultLabel: "Αποτέλεσμα", contextEyebrow: "Πλαίσιο", contextTitle: "Τι μόλις συνέβη;",
-    phaseTitles: ["Ίχνη", "Διαδικασία", "Κανονικοποίηση", "Συνέπεια"], evidenceLabels: { photo: "Φωτογραφία", testimony: "Μαρτυρία", document: "Έγγραφο", sample: "Δείγμα", officialResponse: "Επίσημη απάντηση", fieldNote: "Σημείωση πεδίου" }, locationLabels: { forest: "Δάσος", creek: "Ρέμα", village: "Χωριό", road: "Δρόμος", institution: "Θεσμός", archive: "Αρχείο εγγράφων" }, damageMessages: ["Τα ίχνη είναι τοπικά και ακόμη αμφισβητούνται.", "Η αλλαγή δεν είναι πια ένα σημείο στο πεδίο.", "Τα στοιχεία συσσωρεύονται. Το ίδιο και οι συνέπειες.", "Το ερώτημα δεν είναι πλέον αν συνέβη κάτι."], languageNotice: "Η αναλυτική αφήγηση αυτής της προσομοίωσης είναι προς το παρόν διαθέσιμη στα αγγλικά.",
+    phaseTitles: ["Ίχνη", "Διαδικασία", "Κανονικοποίηση", "Συνέπεια"], evidenceLabels: { photo: "Φωτογραφία", testimony: "Μαρτυρία", document: "Έγγραφο", sample: "Δείγμα", officialResponse: "Επίσημη απάντηση", fieldNote: "Σημείωση πεδίου" }, locationLabels: { forest: "Δάσος", creek: "Ρέμα", village: "Χωριό", road: "Δρόμος", institution: "Θεσμός", archive: "Αρχείο εγγράφων" }, damageMessages: ["Τα ίχνη είναι τοπικά και ακόμη αμφισβητούνται.", "Η αλλαγή δεν είναι πια ένα σημείο στο πεδίο.", "Τα στοιχεία συσσωρεύονται. Το ίδιο και οι συνέπειες.", "Το ερώτημα δεν είναι πλέον αν συνέβη κάτι."],
   },
   ar: {
     sectionLabel: "تفاعلي", collectionLabel: "طريقتان للدخول إلى النظام", gameTitle: "روغوزنا: الجبل الذي يختفي", gameSubtitle: "قصة تفاعلية عن الغابة والمياه والمؤسسات والضرر الذي لا يصبح مرئياً إلا عندما يكون الوقت قد تأخر.", typeLabel: "محاكاة بيئية تفاعلية",
     durationLabel: "المدة", durationValue: "6-10 دقائق", openLabel: "افتح", startLabel: "انزل إلى الميدان", continueLabel: "متابعة", backLabel: "رجوع", understandLabel: "افهم ما حدث", restartLabel: "العب مجدداً", shareLabel: "شارك المحاكاة", shareCopiedLabel: "تم نسخ الرابط.", shareUnavailableLabel: "تعذر نسخ الرابط.",
     decisionLabel: "القرار", choicesLabel: "الأثر التالي", metersLabel: "حالة الميدان والتحقيق", evidenceLabel: "الأدلة", timeLabel: "الوقت", damageLabel: "الضرر", trustLabel: "الثقة", daysLabel: "أيام", dossierLabel: "ملف الأدلة", emptyDossierLabel: "لا يوجد دليل موثوق بعد.", visitedLabel: "المواقع التي زرتها", visitedStatusLabel: "تمت الزيارة", availableStatusLabel: "متاح الآن", lockedStatusLabel: "مغلق حتى القرار التالي", requestsLabel: "الطلبات المرسلة", responsesLabel: "الردود", concreteResponsesLabel: "الردود المحددة", delaysLabel: "قرارات التأخير", resultLabel: "النتيجة", contextEyebrow: "السياق", contextTitle: "ماذا حدث للتو؟",
-    phaseTitles: ["الآثار", "الإجراء", "التطبيع", "النتيجة"], evidenceLabels: { photo: "صورة", testimony: "شهادة", document: "وثيقة", sample: "عينة", officialResponse: "رد رسمي", fieldNote: "ملاحظة ميدانية" }, locationLabels: { forest: "الغابة", creek: "الجدول", village: "القرية", road: "الطريق", institution: "المؤسسة", archive: "أرشيف الوثائق" }, damageMessages: ["الآثار محلية وما زالت موضع خلاف.", "لم يعد التغيير نقطة واحدة في الميدان.", "الأدلة تتراكم، وكذلك العواقب.", "لم يعد السؤال ما إذا كان شيء قد حدث."], languageNotice: "السرد التفصيلي لهذه المحاكاة متاح حالياً باللغة الإنجليزية.",
+    phaseTitles: ["الآثار", "الإجراء", "التطبيع", "النتيجة"], evidenceLabels: { photo: "صورة", testimony: "شهادة", document: "وثيقة", sample: "عينة", officialResponse: "رد رسمي", fieldNote: "ملاحظة ميدانية" }, locationLabels: { forest: "الغابة", creek: "الجدول", village: "القرية", road: "الطريق", institution: "المؤسسة", archive: "أرشيف الوثائق" }, damageMessages: ["الآثار محلية وما زالت موضع خلاف.", "لم يعد التغيير نقطة واحدة في الميدان.", "الأدلة تتراكم، وكذلك العواقب.", "لم يعد السؤال ما إذا كان شيء قد حدث."],
   },
 };
 
@@ -652,16 +672,36 @@ export function getRogoznaDamageBand(damage: number) {
   return 3;
 }
 
-export function getRogoznaCopy(lang: Lang): RogoznaCopy {
-  const functional = functionalCopy[lang];
-  const narrative = lang === "sr" ? srNarrative : enNarrative;
-  const phases = narrative.phases.map((phase, index) => ({
-    ...phase,
-    title: functional.phaseTitles[index],
-    label: lang === "sr" ? phase.label : lang === "en" ? phase.label : `${index + 1} / 4`,
-  })) as RogoznaPhase[];
+const translations: Record<Exclude<Lang, "sr" | "en">, RogoznaTranslation> = { ar, de, el, es, fr, tr };
 
-  return { ...functional, ...narrative, phases };
+export function getRogoznaCopy(lang: Lang): RogoznaCopy {
+  const labels = functionalCopy[lang];
+  if (lang === "sr" || lang === "en") {
+    const narrative = lang === "sr" ? srNarrative : enNarrative;
+    const phases = narrative.phases.map(phase => ({ ...phase, title: labels.phaseTitles[phase.id - 1] }));
+    return { ...labels, ...narrative, phases };
+  }
+
+  const { phases: text, ...narrative } = translations[lang];
+  const phases = enPhases.map(phase => {
+    const { decisions, ...intro } = text[phase.id];
+    return {
+      ...phase,
+      ...intro,
+      title: labels.phaseTitles[phase.id - 1],
+      decisions: phase.decisions.map(decision => {
+        const { choices, prompt, detail } = decisions[decision.id];
+        return {
+          ...decision, prompt, detail,
+          choices: decision.choices.map(choice => {
+            const [action, response] = choices[choice.id];
+            return { ...choice, action, response };
+          }),
+        };
+      }),
+    };
+  });
+  return { ...labels, ...narrative, phases };
 }
 
 export function getRogoznaSearchKeywords(lang: Lang) {

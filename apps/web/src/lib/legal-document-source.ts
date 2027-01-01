@@ -46,6 +46,9 @@ export type LegalDocumentSource =
 
 // Fingerprints from the reviewed Strapi seed. Only an exact published record may use this direct source.
 const verifiedPdfs = new Map<string, { type: string; url: string; sha256: string }>([
+  ["porodicni-zakon", { type: "law",
+    url: "https://www.vrh.sud.rs/sites/default/files/attachments/%D0%9F%D0%BE%D1%80%D0%BE%D0%B4%D0%B8%D1%87%D0%BD%D0%B8%20%D0%B7%D0%B0%D0%BA%D0%BE%D0%BD%20109-25.pdf",
+    sha256: "c6c08c2a3d5c0e93b98f40e38e6b916eb2101d580e965c22eceaabcb2a28e672" }],
   ["evropska-konvencija-o-ljudskim-pravima", { type: "international_document",
     url: "https://www.echr.coe.int/documents/604084/839313/Convention_SRP.pdf/193521ba-6c28-0e04-211c-0ec52b488d12?version=1.1&t=1675077932530&download=true",
     sha256: "a27d6b3bdb8f2fba9aa84fe6369889571144132d87c0e3af23412bd477725073" }],
